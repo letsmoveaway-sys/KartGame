@@ -19,6 +19,8 @@ var outer_surface := "gravel"   # what lies between the kerb and the wall: "grav
 
 ## Optional side file with the elevation profile (JSON key "elevation_file"); DriveSession applies it.
 var elevation_file := ""
+## Optional default kart profile id for this venue (JSON key "kart_profile", see KartProfiles); "" = Club 100 Junior.
+var kart_profile := ""
 
 
 func load_json(path: String) -> bool:
@@ -34,6 +36,7 @@ func load_json(path: String) -> bool:
 	width = float(d.get("width_m", 8.0))
 	wall_type = str(d.get("wall", "tyres"))
 	elevation_file = str(d.get("elevation_file", ""))
+	kart_profile = str(d.get("kart_profile", ""))
 	outer_surface = str(d.get("outer_surface", "gravel"))
 	_raise_p = PackedFloat32Array()   # surface table is rebuilt lazily for the new centreline
 	_raise_n = PackedFloat32Array()

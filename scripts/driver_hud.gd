@@ -58,7 +58,7 @@ func _draw() -> void:
 	var kmh := "%d" % roundi(s.kart.speed * 3.6)
 	draw_string(font, Vector2(cx - 120.0, by - 24.0), kmh, HORIZONTAL_ALIGNMENT_CENTER, 240.0, 46, white)
 	draw_string(font, Vector2(cx + 12.0 + 26.0 * kmh.length() * 0.5, by - 28.0), "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, muted)
-	var rpm_frac := clampf(s.kart.rpm / 14000.0, 0.0, 1.0)
+	var rpm_frac := clampf(s.kart.rpm / (s.kart.rev_limit - 800.0), 0.0, 1.0)
 	draw_rect(Rect2(cx - 100.0, by - 14.0, 200.0, 5.0), Color(1, 1, 1, 0.12))
 	draw_rect(Rect2(cx - 100.0, by - 14.0, 200.0 * rpm_frac, 5.0), red if rpm_frac > 0.85 else white)
 	# Lap times

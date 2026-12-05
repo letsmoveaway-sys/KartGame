@@ -57,10 +57,11 @@ var _prev_s := 0.0
 var rng := RandomNumberGenerator.new()
 
 
-func setup(p_line, p_tab: Dictionary, preset: String, arcade: bool) -> void:
+func setup(p_line, p_tab: Dictionary, preset: String, arcade: bool, profile := "club100_junior") -> void:
 	line = p_line
 	tab = p_tab
-	kart.apply_preset(preset)
+	kart.preset_name = preset
+	KartProfiles.apply(kart, profile)   # engine, weight and tyres of the venue kart (also applies the preset)
 	var Style = load("res://scripts/style.gd")
 	Style.apply_handling(kart, arcade)
 	kart.analog_input = true

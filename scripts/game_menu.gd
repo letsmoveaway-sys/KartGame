@@ -334,6 +334,7 @@ func _screen_setup() -> void:
 	_selector("AI pace", ["Rookie", "Club", "Fast", "Pro"], int(cfg["level"]), "ai_level")
 	_selector("Start", ["Front", "Middle", "Back"], int(cfg["start"]), "ai_start")
 	_selector("Handling", ["Forgiving", "Balanced", "Lively"], game.session.PRESETS.find(game.kart.preset_name), "handling")
+	_selector("Kart", _kart_names(), _kart_index(), "kart")
 	_selector("Look", ["Photoreal", "Arcade"], game.style, "look")
 	_selector("Camera", ["Chase", "Behind head", "Driver view", "Nose"], game.cam_mode, "camera")
 	_selector("Quality", ["Full", "Balanced", "Light"], game.quality, "quality")
@@ -341,6 +342,21 @@ func _screen_setup() -> void:
 	_spacer()
 	_btn("BACK", _goto.bind("root"))
 	_update_side("track")
+
+
+## Kart selector: "Venue kart" (the track's own) then every KartProfiles profile.
+func _kart_names() -> Array:
+	var tp: String = game.session.track.kart_profile if game.session.track != null else ""
+	var n: Array = ["Venue kart: " + KartProfiles.short_name(tp if KartProfiles.PROFILES.has(tp) else KartProfiles.DEFAULT_ID)]
+	for id in KartProfiles.ids():
+		n.append(KartProfiles.short_name(id))
+	return n
+
+
+func _kart_index() -> int:
+	if game.session.kart_choice == "auto":
+		return 0
+	return 1 + KartProfiles.ids().find(game.session.kart_choice)
 
 
 ## Applies a changed selector row. i is the new option index.
@@ -363,6 +379,10 @@ func _apply(key: String, i: int) -> void:
 		"handling":
 			game.menu_set_preset(game.session.PRESETS[i])
 			Settings.values["preset"] = game.session.PRESETS[i]
+		"kart":
+			var choice: String = "auto" if i == 0 else KartProfiles.ids()[i - 1]
+			game.menu_set_kart(choice)
+			Settings.values["kart"] = choice
 		"look":
 			game._set_style(i)
 			Settings.values["style"] = i
@@ -539,6 +559,10 @@ func _update_side(key: String) -> void:
 		"handling":
 			side_title.text = "HANDLING: " + game.kart.preset_name.to_upper()
 			side_text.text = HANDLING_INFO[game.kart.preset_name]
+		"kart":
+			var kid: String = game.session.kart.profile_id
+			side_title.text = "KART: " + KartProfiles.short_name(kid).to_upper()
+			side_text.text = str(KartProfiles.PROFILES[kid].get("info", "")) + "\n\nVenue kart picks the kart this circuit really uses. Changing this restarts the race."
 		"look":
 			side_title.text = "LOOK: " + ["PHOTOREAL", "ARCADE"][game.style]
 			side_text.text = LOOK_INFO[game.style]

@@ -29,6 +29,9 @@ var playback: AudioStreamGeneratorPlayback = null
 
 # Synth state (kept between buffers so the sound is continuous)
 var _phase := 0.0            # crank phase, 0..1
+## Engine kind from the kart profile: "two_stroke" (the fitted Rotax sound), "four_stroke" (fires every second turn, so
+## half the pulse rate and a duller bark) or "electric" (a motor whine that rises with revs, no exhaust).
+var kind := "two_stroke"
 var _tgt := 3000.0           # smoothed requested rpm
 var _rpm := 3000.0           # rpm used by the synth (rate-limited)
 var _load := 0.0             # smoothed throttle
@@ -64,6 +67,7 @@ func update(kart: KartPhysics, view: String) -> void:
 	var n := mini(playback.get_frames_available(), MAX_FRAMES)
 	if n <= 0:
 		return
+	kind = kart.engine_kind
 	playback.push_buffer(render(n, rpm_target(kart), kart.throttle, view, kart.speed))
 
 
@@ -73,7 +77,7 @@ func update(kart: KartPhysics, view: String) -> void:
 static func rpm_target(kart: KartPhysics) -> float:
 	if kart.throttle > 0.02 and kart.rpm <= kart.clutch_rpm + 1.0:
 		var engage_v := kart.clutch_rpm * kart.wheel_radius * TAU / (kart.overall_ratio * 60.0)   # m/s at which the wheels reach clutch rpm
-		return lerpf(SLIP_START_RPM, kart.clutch_rpm, clampf(kart.speed / engage_v, 0.0, 1.0))
+		return lerpf(minf(SLIP_START_RPM, kart.clutch_rpm), kart.clutch_rpm, clampf(kart.speed / engage_v, 0.0, 1.0))
 	return kart.rpm
 
 
@@ -105,6 +109,10 @@ func render(frames: int, rpm: float, throttle: float, view: String, speed := -1.
 		_rpm = move_toward(_rpm, _tgt, (RPM_RISE if _tgt > _rpm else RPM_FALL) * dt)
 		_load += (throttle - _load) * load_k
 		var f := _rpm / 60.0                        # firings per second
+		if kind == "four_stroke":
+			f *= 0.5
+		elif kind == "electric":
+			f *= 6.0                                # motor whine, a few times the shaft speed
 		_phase += f * dt
 		if _phase >= 1.0:
 			_phase -= 1.0
@@ -125,6 +133,10 @@ func render(frames: int, rpm: float, throttle: float, view: String, speed := -1.
 		var pop := white * _pop * 0.9                            # lift-off crackle
 		var hiss := white * 0.071 * (0.3 + _rpm / 14000.0)       # mechanical and intake hiss
 		var raw := (h * (0.26 + 0.40 * l) + bark + pop + hiss) * 0.85 * gain
+		if kind == "electric":
+			raw = ((sin(p) + 0.35 * sin(2.0 * p + 0.6) + 0.12 * sin(3.0 * p)) * (0.10 + 0.14 * l) + hiss * 0.5) * 0.85 * gain
+		elif kind == "four_stroke":
+			raw *= 0.8
 		_lp1 += (raw - _lp1) * cut
 		_lp2 += (_lp1 - _lp2) * minf(cut2, 0.95)
 		_wind_lp += (white - _wind_lp) * 0.71

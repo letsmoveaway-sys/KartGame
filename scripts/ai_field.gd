@@ -91,7 +91,7 @@ func setup(p_session, p_count: int, p_level: int, p_start: int, seed_ := 0) -> b
 		a.aggression = rng.randf_range(0.2, 0.95)
 		a.consistency = clampf(0.82 + 0.17 * (skills[k] - 0.8) / 0.2 + rng.randf_range(-0.05, 0.05), 0.7, 0.995)
 		a.reaction = rng.randf_range(0.05, 0.35)
-		a.setup(line, tab, session.kart.preset_name, session.arcade_handling)
+		a.setup(line, tab, session.kart.preset_name, session.arcade_handling, session.kart.profile_id)
 		a.set_meta("slot", slot)
 		karts.append(a)
 		slot += 1

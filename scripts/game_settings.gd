@@ -14,6 +14,7 @@ static var no_save := false   # tests set this so they never overwrite a real se
 static var values := {
 	"track": 0,          # index into DriveSession.TRACK_PATHS
 	"preset": "balanced",
+	"kart": "auto",      # "auto" = the venue's own kart, or a KartProfiles id
 	"style": 0,          # 0 photoreal, 1 arcade
 	"quality": 1,        # 0 full, 1 balanced (no ambient occlusion), 2 light; balanced is the default because full is slow on laptop graphics
 	"camera": 0,         # index into main3d CAM_NAMES

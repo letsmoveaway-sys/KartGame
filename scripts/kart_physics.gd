@@ -108,6 +108,10 @@ var air_density := 1.2
 var rolling_resistance := 0.015
 
 var preset_name := "balanced"
+var idle_rpm := 3000.0          # revs with the throttle shut (the sound and rpm display follow this); set by the kart profile
+var profile_id := "club100_junior"   # set by KartProfiles.apply
+var grip_mult := 1.0            # tyre grip multiplier from the kart profile (hire tyres and indoor floors grip less)
+var engine_kind := "two_stroke" # "two_stroke", "four_stroke" or "electric": picks the engine sound
 var front_tyre := TyreModel.new()
 var rear_tyre := TyreModel.new()
 
@@ -124,22 +128,22 @@ func _init() -> void:
 func apply_preset(preset: String) -> void:
 	# Rear-only braking at about 1 g needs rear grip near 1.8 (a rear-only brake can only use the rear axle's load); the
 	# front tyres keep the same grip ratio to the rear as before (about 0.83-0.92). TUNED, no published KE1 figure.
-	rear_tyre.mu = 1.8 * GRIP_SCALE
+	rear_tyre.mu = 1.8 * GRIP_SCALE * grip_mult
 	match preset:
 		"forgiving":
 			cg_height = 0.09
 			front_tyre.B = 9.0
-			front_tyre.mu = 1.5 * GRIP_SCALE
+			front_tyre.mu = 1.5 * GRIP_SCALE * grip_mult
 			steer_rate_speed_k = 6.0
 		"balanced":
 			cg_height = 0.13
 			front_tyre.B = 10.5
-			front_tyre.mu = 1.57 * GRIP_SCALE
+			front_tyre.mu = 1.57 * GRIP_SCALE * grip_mult
 			steer_rate_speed_k = 8.0
 		"lively":
 			cg_height = 0.12
 			front_tyre.B = 11.0
-			front_tyre.mu = 1.6 * GRIP_SCALE
+			front_tyre.mu = 1.6 * GRIP_SCALE * grip_mult
 			steer_rate_speed_k = 12.0
 		_:
 			return
@@ -207,7 +211,7 @@ func torque_at(r: float) -> float:
 func _drive_force(vx: float) -> float:
 	var wheel_rpm := absf(vx) / wheel_radius * overall_ratio * 60.0 / TAU
 	if throttle <= 0.02:
-		rpm = maxf(wheel_rpm, 3000.0)
+		rpm = maxf(wheel_rpm, idle_rpm)
 		return 0.0
 	# Centrifugal clutch: while the wheels are slower than lock-up the engine revs ahead of them, to a speed set by the
 	# throttle (full throttle revs it to clutch_rpm, a feather stays near the grab point), and the clutch only carries

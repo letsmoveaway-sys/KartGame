@@ -93,7 +93,7 @@ func _process(_d: float) -> bool:
 			var r := 0.0
 			for q in tr.points:
 				r = maxf(r, q.distance_to(c))
-			node.cam.global_position = Vector3(c.x, r * 1.6, c.y + r * 0.35)
+			node.cam.global_position = Vector3(c.x, r * 2.3, c.y + r * 0.08)
 			node.cam.look_at(Vector3(c.x, 0.0, c.y), Vector3.UP)
 			node.cam.fov = 55.0
 		wait -= 1

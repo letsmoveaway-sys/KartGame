@@ -2105,6 +2105,8 @@ func _apply_saved_settings() -> void:
 		menu_select_track(ti)
 	if DriveSession.PRESETS.has(v["preset"]):
 		menu_set_preset(v["preset"])
+	if str(v["kart"]) != "auto" and KartProfiles.PROFILES.has(str(v["kart"])):
+		menu_set_kart(str(v["kart"]))
 	if int(v["style"]) != style:
 		_set_style(int(v["style"]))
 	quality = int(v["quality"])
@@ -2135,6 +2137,15 @@ func menu_select_track(i: int) -> void:
 	_build_track()
 	ai_vis.sync()
 	_field_visible()
+	chase_ready = false
+	_pose_kart(0.0)
+	_update_camera(0.0, true)
+
+
+func menu_set_kart(choice: String) -> void:
+	session.set_kart_choice(choice)
+	if style == 1 or _style_touched:
+		Style.apply_handling(kart, style == 1)
 	chase_ready = false
 	_pose_kart(0.0)
 	_update_camera(0.0, true)

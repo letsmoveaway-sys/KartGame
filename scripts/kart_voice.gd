@@ -64,4 +64,5 @@ func update(kart, world_pos: Vector3, world_vel: Vector3, listener_pos: Vector3,
 ## Synthesises `frames` frames for this kart at a given Doppler factor (mono; the 3D player does panning and distance).
 func render_for(frames: int, kart, doppler := 1.0) -> PackedVector2Array:
 	synth.volume = volume
+	synth.kind = kart.engine_kind
 	return synth.render(frames, EngineSound.rpm_target(kart) * doppler, kart.throttle, "chase", kart.speed)

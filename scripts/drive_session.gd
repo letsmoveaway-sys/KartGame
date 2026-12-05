@@ -211,6 +211,7 @@ func load_track(index: int) -> bool:
 			t.apply_elevation_file(ef)
 	track = t
 	track_index = index
+	apply_kart_profile()
 	has_elev = t.has_elevation()
 	ai_line = null
 	ai = null
@@ -220,6 +221,33 @@ func load_track(index: int) -> bool:
 	_make_field()
 	reset()
 	return true
+
+
+## Kart profile (KartProfiles): "auto" = the venue's own kart (track JSON "kart_profile"), otherwise a profile id.
+var kart_choice := "auto"
+
+
+func resolved_kart_profile() -> String:
+	if kart_choice != "auto" and KartProfiles.PROFILES.has(kart_choice):
+		return kart_choice
+	var tp: String = track.kart_profile if track != null else ""
+	return tp if KartProfiles.PROFILES.has(tp) else KartProfiles.DEFAULT_ID
+
+
+func apply_kart_profile() -> void:
+	KartProfiles.apply(kart, resolved_kart_profile())
+	if arcade_handling:
+		load("res://scripts/style.gd").apply_handling(kart, true)
+
+
+## Menu override: "auto" or a profile id. Rebuilds the opponents and the AI speed plan for the new kart.
+func set_kart_choice(choice: String) -> void:
+	kart_choice = choice
+	apply_kart_profile()
+	if ai_enabled:
+		set_ai(true)
+	_make_field()
+	reset()
 
 
 func next_track() -> bool:

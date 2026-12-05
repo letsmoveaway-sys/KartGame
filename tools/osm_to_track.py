@@ -132,7 +132,8 @@ def auto_start(pts, spacing):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("osm"); ap.add_argument("out")
-    ap.add_argument("--name", required=True)
+    ap.add_argument("--name", required=True, help="SHORT menu name; the menu shows the text before ' ('")
+    ap.add_argument("--about", default="", help="longer notes (address, what is guessed)")
     ap.add_argument("--ways", default="")
     ap.add_argument("--tag", default="sport=karting")
     ap.add_argument("--origin", default="")
@@ -167,7 +168,10 @@ def main():
     # x east, y = -north: positive shoelace sum here is clockwise on the map
     print("direction of travel: %s on the map" % ("clockwise" if area > 0 else "anticlockwise"))
     name = "%s (OSM trace, (c) OpenStreetMap contributors, ODbL; origin %.5f, %.5f)" % (a.name, o[0], o[1])
-    d = {"name": name, "width_m": a.width, "outer_surface": a.outer_surface}
+    d = {"name": name}
+    if a.about:
+        d["about"] = a.about
+    d.update({"width_m": a.width, "outer_surface": a.outer_surface})
     if a.wall != "tyres":
         d["wall"] = a.wall
     if a.elevation_file:
