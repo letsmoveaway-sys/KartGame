@@ -27,6 +27,7 @@ const TRACK_PATHS := [
 	"res://data/tracks/kart_silverstone_gp.json",
 	"res://data/tracks/test_circuit.json",
 	"res://data/tracks/kart_warden_law.json",
+	"res://data/tracks/kart_whilton_mill.json",
 ]
 const PRESETS := ["forgiving", "balanced", "lively"]
 # ---- AI driving (K1). F8 hands the kart to the AI, which follows the racing line at its speed plan. ----

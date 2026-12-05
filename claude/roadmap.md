@@ -61,7 +61,8 @@ AI balanced flying lap: 84.4 s -> 75.2 s against the video's 72.0 s (+3.2 s). Li
 Import with the skill in .claude/skills/import-kart-track:
 - [x] Kart Silverstone GP
 - [x] Warden Law first cut (2026-12-05, Sonnet): OSM trace 1098 m vs 1200 real, start/finish and 8 m width are guesses, flat (no LiDAR yet). Notes: claude/tracks/warden_law.md. Test: run_tracks.bat (tools/tracks_test.gd, every real track); screenshots: tools/track_shots.gd (KG_TRACK=index)
-- [ ] Whilton Mill (OSM is several overlapping layouts; waiting on layout check and LiDAR), Glan y Gors, Rowrah, PFI, Three Sisters (OSM thin or missing, need hand tracing)
+- [x] Whilton Mill International first cut (2026-12-05): layout matched to KartSim 2024 map, OSM 1049 m vs 1190 real, 2018 LiDAR (range 6.2 m), AI lap 60.3 s; direction, start/finish and 8 m width are guesses. claude/tracks/whilton_mill.md
+- [ ] Glan y Gors, Rowrah, PFI, Three Sisters (OSM thin or missing, need hand tracing)
 - Cloud sandbox cannot reach OSM, LiDAR or council sites: data fetches run on Dan's PC through remote control (tools/fetch_osm.py, tools/fetch_lidar.py)
 
 ## Known issues
