@@ -18,6 +18,7 @@ const TrackLook := preload("res://scripts/track_look.gd")
 const GameSettings := preload("res://scripts/game_settings.gd")   # saved player settings (menu)
 const GameMenu := preload("res://scripts/game_menu.gd")           # main menu and pause menu
 const TrackMap := preload("res://scripts/track_map.gd")           # HUD track map (draws every kart, ready for AI and ghost)   # surface textures, kerbs, run-off, HDRI sky, tree lines
+const PenaltyHud := preload("res://scripts/penalty_hud.gd")
 const DriverHud := preload("res://scripts/driver_hud.gd")           # speed, lap times and the first-seconds hint
 const Replay := preload("res://scripts/replay.gd")                 # replay with TV-style cameras
 const WALL_OFFSET := DriveSession.WALL_OFFSET   # tyre wall distance from the track edge, m (collision uses the same)
@@ -1480,11 +1481,13 @@ func _update_start_lights(delta: float) -> void:
 	if lights_clock < 0.0:
 		return
 	lights_clock += delta
+	session.lights_remaining = maxf(lights_out_at - lights_clock, 0.0001)
 	var lit := 0 if lights_clock >= lights_out_at else clampi(int(lights_clock / 0.8), 0, 5)
 	for i in start_lights.size():
 		start_lights[i].material_override = light_on_mat if i < lit else light_off_mat
 	if lights_clock >= lights_out_at:
 		lights_clock = -1.0
+		session.lights_remaining = -1.0
 		session.release_grid()   # lights out: the opponents (and you) are away
 
 
@@ -2025,6 +2028,7 @@ func _process(delta: float) -> void:
 var menu                      # GameMenu
 var ai_vis: Node3D            # AIVisuals: the opponent karts
 var race_hud: Control         # RaceHud: standings
+var penalty_hud: Control      # PenaltyHud: flags, warnings, penalties (reads session.control)
 var results_ui: Control       # ResultsScreen: chequered flag and results
 var _auto_finish := false     # the AI is rolling the player's kart round after the flag
 var driver_hud: Control      # DriverHud: speed, lap times, controls hint
@@ -2063,6 +2067,9 @@ func _build_game_ui() -> void:
 	track_map.offset_right = -20.0
 	track_map.offset_bottom = -20.0
 	ml.add_child(track_map)
+	penalty_hud = PenaltyHud.new()
+	penalty_hud.session = session
+	ml.add_child(penalty_hud)
 	race_hud = RaceHud.new()
 	race_hud.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	race_hud.offset_left = -250.0
@@ -2075,12 +2082,14 @@ func _build_game_ui() -> void:
 	results_ui.game = self
 	results_ui.restart_pressed.connect(func(): menu_restart())
 	results_ui.menu_pressed.connect(func(): menu._on_main_menu())
+	results_ui.replay_at.connect(func(t: float): if replay != null and replay.can_replay(): replay.begin("results", maxf(0.0, t - 5.0)))
 	results_ui.replay_pressed.connect(func(): if replay != null and replay.can_replay(): replay.begin("results"))
 	ml.add_child(results_ui)
 	add_child(ml)
 	var rl := CanvasLayer.new()   # above the HUD, below the menu (layer 20)
 	rl.layer = 4
 	replay = Replay.new()
+	session.replay_seconds = replay.seconds
 	replay.game = self
 	rl.add_child(replay)
 	add_child(rl)
@@ -2091,6 +2100,7 @@ func _build_game_ui() -> void:
 	menu_apply_hud()
 	if fresh_launch:
 		var sv: Dictionary = GameSettings.values
+		session.penalty_mode = clampi(int(sv["penalties"]), 0, 2)
 		session.race_laps = DriveSession.RACE_LAP_CHOICES[clampi(int(sv["race_laps"]), 0, DriveSession.RACE_LAP_CHOICES.size() - 1)]
 		if int(sv["ai_count"]) > 0:
 			menu_set_field(int(sv["ai_count"]), int(sv["ai_level"]), int(sv["ai_start"]))
@@ -2124,6 +2134,8 @@ func menu_apply_hud() -> void:
 	track_map.visible = bool(GameSettings.values["map"]) and not in_menu
 	if driver_hud != null:
 		driver_hud.visible = not in_menu
+	if penalty_hud != null:
+		penalty_hud.visible = not in_menu
 	race_hud.visible = session.field != null and not in_menu
 	if results_ui != null:
 		results_ui.modulate.a = 0.0 if in_menu else 1.0
@@ -2216,6 +2228,11 @@ func menu_restart() -> void:
 
 
 ## Race length from the menu: index into DriveSession.RACE_LAP_CHOICES. Restarts the race.
+func menu_set_penalties(i: int) -> void:
+	session.penalty_mode = clampi(i, 0, 2)
+	menu_restart()
+
+
 func menu_set_race(i: int) -> void:
 	session.race_laps = DriveSession.RACE_LAP_CHOICES[clampi(i, 0, DriveSession.RACE_LAP_CHOICES.size() - 1)]
 	menu_restart()

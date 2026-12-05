@@ -333,6 +333,7 @@ func _screen_setup() -> void:
 	_selector("Opponents", ["None", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"], int(cfg["count"]), "ai_count")
 	_selector("AI pace", ["Rookie", "Club", "Fast", "Pro"], int(cfg["level"]), "ai_level")
 	_selector("Start", ["Front", "Middle", "Back"], int(cfg["start"]), "ai_start")
+	_selector("Penalties", ["Off", "Lenient", "Club 100 strict"], game.session.penalty_mode, "penalties")
 	_selector("Handling", ["Forgiving", "Balanced", "Lively"], game.session.PRESETS.find(game.kart.preset_name), "handling")
 	_selector("Kart", _kart_names(), _kart_index(), "kart")
 	_selector("Look", ["Photoreal", "Arcade"], game.style, "look")
@@ -376,6 +377,9 @@ func _apply(key: String, i: int) -> void:
 			Settings.values["ai_level"] = nv["level"]
 			Settings.values["ai_start"] = nv["start"]
 			game.menu_set_field(nv["count"], nv["level"], nv["start"])
+		"penalties":
+			Settings.values["penalties"] = i
+			game.menu_set_penalties(i)
 		"handling":
 			game.menu_set_preset(game.session.PRESETS[i])
 			Settings.values["preset"] = game.session.PRESETS[i]
@@ -556,6 +560,9 @@ func _update_side(key: String) -> void:
 		"ai_start":
 			side_title.text = "START: " + ["FRONT", "MIDDLE", "BACK"][int(game.session.field_cfg["start"])]
 			side_text.text = "Where you line up. The grid has two columns, staggered, like the painted slots on the main straight."
+		"penalties":
+			side_title.text = "PENALTIES: " + ["OFF", "LENIENT", "CLUB 100 STRICT"][game.session.penalty_mode]
+			side_text.text = ["No flags and no penalties. Drive however you like.", "Warnings are generous (4 track-limit warnings, contact only counts when it runs someone off or stops them) and penalties are smaller. Good for learning.", "Based on the Club 100 rules. Track limits: 2 warnings (black and white flag), then 2 places each time. Contact: warnings, then 4 places for running someone wide or gaining a place by contact, 6 for stopping them, 10 s for a second offence. Blocking (changing direction more than once on a straight) and jump starts cost seconds. AI karts are judged the same way."][game.session.penalty_mode] + "\n\nOnly applies in races, not free practice. Changing this restarts the race."
 		"handling":
 			side_title.text = "HANDLING: " + game.kart.preset_name.to_upper()
 			side_text.text = HANDLING_INFO[game.kart.preset_name]

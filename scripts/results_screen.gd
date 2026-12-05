@@ -7,6 +7,7 @@ extends Control
 signal restart_pressed
 signal menu_pressed
 signal replay_pressed
+signal replay_at(seconds)   # a penalty row's WATCH button: seconds into the recording
 
 const FLAG_TIME := 2.8
 var game
@@ -17,6 +18,8 @@ var rows: Array = []
 var arcade := false
 var panel: PanelContainer
 var table: GridContainer
+var pen_box: VBoxContainer
+var _pen_n := -1
 var title: Label
 var btn_restart: Button
 var btn_menu: Button
@@ -38,10 +41,13 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", 34)
 	vb.add_child(title)
 	table = GridContainer.new()
-	table.columns = 6
+	table.columns = 7
 	table.add_theme_constant_override("h_separation", 22)
 	table.add_theme_constant_override("v_separation", 3)
 	vb.add_child(table)
+	pen_box = VBoxContainer.new()
+	pen_box.add_theme_constant_override("separation", 2)
+	vb.add_child(pen_box)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 14)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -64,6 +70,7 @@ func _ready() -> void:
 
 
 func hide_all() -> void:
+	_pen_n = -1
 	state = "hidden"
 	visible = false
 	panel.visible = false
@@ -125,7 +132,7 @@ func refresh(p_rows: Array, p_arcade: bool) -> void:
 		if r["player"]:
 			me = r["pos"]
 	title.text = "RACE RESULT   -   P%d of %d" % [me, rows.size()]
-	for h in ["", "", "DRIVER", "TIME", "GAP", "BEST LAP"]:
+	for h in ["", "", "DRIVER", "TIME", "GAP", "BEST LAP", "PENALTY"]:
 		table.add_child(_cell(h, Color(1, 1, 1, 0.55), 15))
 	for r in rows:
 		var col := Color(1.0, 0.9, 0.3) if r["player"] else Color.WHITE
@@ -141,10 +148,55 @@ func refresh(p_rows: Array, p_arcade: bool) -> void:
 		table.add_child(_cell(fmt_time(fin) if fin >= 0.0 else "racing", col if fin >= 0.0 else Color(1, 1, 1, 0.5), 20))
 		var gap := ""
 		if fin >= 0.0:
-			gap = "" if r["pos"] == 1 else "+%.3f" % float(r["gap"])
+			gap = "" if r["pos"] == 1 else ("+%.3f" % float(r["gap"]) if float(r["gap"]) > 0.0 else "(places)")   # "(places)": quicker than the winner but dropped places
 		table.add_child(_cell(gap, col, 20))
 		var is_best: bool = r["best"] > 0.0 and absf(r["best"] - best) < 0.0005
 		table.add_child(_cell(fmt_time(r["best"]), Color(0.85, 0.5, 1.0) if is_best else col, 20))
+		table.add_child(_cell(_pen_text(r), Color(1.0, 0.55, 0.45), 16))
+	_refresh_penalties()
+
+
+func _pen_text(r: Dictionary) -> String:
+	var parts: Array = []
+	if float(r.get("pen_secs", 0.0)) > 0.0:
+		parts.append("+%.0f s" % float(r["pen_secs"]))
+	if int(r.get("pen_pos", 0)) > 0:
+		parts.append("-%d pl" % int(r["pen_pos"]))
+	return " ".join(parts)
+
+
+## Everything race control handed out, with a WATCH button that opens the replay a few seconds before it happened.
+func _refresh_penalties() -> void:
+	var ctl0 = game.session.control if game != null else null
+	var n_inc: int = ctl0.incidents.size() if ctl0 != null else 0
+	if n_inc == _pen_n and pen_box.get_child_count() > 0 or (n_inc == 0 and _pen_n == 0):
+		return   # unchanged: rebuilding ten times a second would eat the clicks on the WATCH buttons
+	_pen_n = n_inc
+	for c in pen_box.get_children():
+		pen_box.remove_child(c)
+		c.queue_free()
+	var ctl = game.session.control if game != null else null
+	if ctl == null or ctl.incidents.is_empty():
+		return
+	var head := _cell("RACE CONTROL", Color(1, 1, 1, 0.55), 15)
+	pen_box.add_child(head)
+	var shown := 0
+	for inc in ctl.incidents:
+		if shown >= 7:
+			pen_box.add_child(_cell("... and %d more" % (ctl.incidents.size() - shown), Color(1, 1, 1, 0.5), 14))
+			break
+		shown += 1
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		var col := Color(1.0, 0.9, 0.3) if inc["player"] else Color(1, 1, 1, 0.85)
+		hb.add_child(_cell("L%d" % int(inc["lap"]), Color(1, 1, 1, 0.5), 14))
+		hb.add_child(_cell("%s: %s  (%s)" % [inc["name"], inc["text"], inc["effect"]], col, 15))
+		if float(inc["rec_t"]) >= 0.0 and game.replay != null and game.replay.can_replay():
+			var b := Button.new()
+			b.text = "WATCH"
+			b.pressed.connect(func(): replay_at.emit(float(inc["rec_t"])))
+			hb.add_child(b)
+		pen_box.add_child(hb)
 
 
 func _cell(text: String, col: Color, size_: int) -> Label:

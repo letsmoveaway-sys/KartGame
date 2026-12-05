@@ -366,6 +366,8 @@ func collide(a: KartPhysics, b: KartPhysics) -> float:
 	if hit > 0.3:
 		contacts += 1
 		last_hit = hit
+		if session != null and session.control != null:
+			session.control.on_contact(a, b, hit)
 	return hit
 
 

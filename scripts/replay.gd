@@ -144,7 +144,7 @@ func _apply_time(tt: float) -> void:
 
 # ------------------------------------------------------------------ playback
 
-func begin(from: String) -> bool:
+func begin(from: String, start_at := -1.0) -> bool:
 	if active or frames < 10 or n_karts != _karts().size():
 		return false
 	came_from = from
@@ -158,6 +158,8 @@ func begin(from: String) -> bool:
 	locked = -1
 	focus = 0
 	t = maxf(0.0, seconds() - LAST_SECONDS) if from == "pause" else 0.0
+	if start_at >= 0.0:
+		t = minf(start_at, seconds())
 	rng.seed = 20261205
 	shot = 0
 	shot_t = 0.0

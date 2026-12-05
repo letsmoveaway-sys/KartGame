@@ -190,6 +190,11 @@ const AIField := preload("res://scripts/ai_field.gd")
 var field = null
 var field_cfg := {"count": 0, "level": 1, "start": 2}   # opponents 0..11, difficulty 0..3, start Front/Middle/Back
 var grid_hold := false           # true on the grid before the lights go out
+const RaceControl := preload("res://scripts/race_control.gd")
+var control = null               # RaceControl: penalties, flags (rebuilt by reset())
+var penalty_mode := 1            # 0 off, 1 lenient, 2 Club 100 strict (RaceControl.MODE_*)
+var lights_remaining := -1.0     # seconds until the start lights go out, -1 = no start sequence (main3d sets it)
+var replay_seconds := Callable() # returns the replay recording's length now, so incidents can link to it (main3d sets it)
 var grid_clock := 0.0
 # ---- Race length and finish. race_laps 0 = free practice (no finish). The race clock starts at the lights. ----
 const RACE_LAP_CHOICES := [0, 3, 5, 8, 10]
@@ -311,6 +316,9 @@ func reset() -> void:
 	wall_contact = false
 	shake = 0.0
 	_hit_cooldown = 0.0
+	control = RaceControl.new()
+	control.setup(self, penalty_mode)
+	lights_remaining = -1.0
 	if ai != null:
 		ai.reset()
 	if ai_enabled and not arena:
@@ -467,6 +475,8 @@ func step_input(delta: float) -> void:
 		field.step(delta)
 	else:
 		_step_player_input(delta)
+	if control != null:
+		control.step(delta)
 
 
 func _step_player_input(delta: float) -> void:
@@ -907,6 +917,21 @@ func results() -> Array:
 		for a in field.karts:
 			rows.append({"name": a.display_name, "colour": a.colour, "player": false, "finish": a.finish_time,
 				"best": a.best_lap, "progress": a.progress})
+	# Penalties: seconds go on the finish time, then position penalties push a finished kart down the order.
+	for r in rows:
+		var id := "player" if r["player"] else ""
+		if not r["player"] and field != null:
+			for a in field.karts:
+				if a.display_name == r["name"]:
+					id = a.id
+		var pen: Dictionary = control.summary(id) if control != null else {"pos": 0, "secs": 0.0, "warnings": 0, "count": 0}
+		r["id"] = id
+		r["pen_pos"] = pen["pos"]
+		r["pen_secs"] = pen["secs"]
+		r["pen_count"] = pen["count"]
+		r["raw_finish"] = r["finish"]
+		if r["finish"] >= 0.0:
+			r["finish"] = r["finish"] + float(pen["secs"])
 	rows.sort_custom(func(x, y):
 		var fx: float = x["finish"]
 		var fy: float = y["finish"]
@@ -915,6 +940,18 @@ func results() -> Array:
 		if fx >= 0.0 or fy >= 0.0:
 			return fx >= 0.0
 		return x["progress"] > y["progress"])
+	var n_fin := 0
+	for r in rows:
+		if r["finish"] >= 0.0:
+			n_fin += 1
+	# Position penalties (taken in order of the sorted finish): move down, never past the last finisher.
+	for r in rows.duplicate():
+		if r["finish"] >= 0.0 and int(r["pen_pos"]) > 0:
+			var i := rows.find(r)
+			var j := mini(i + int(r["pen_pos"]), n_fin - 1)
+			if j > i:
+				rows.remove_at(i)
+				rows.insert(j, r)
 	var win := -1.0
 	for i in rows.size():
 		rows[i]["pos"] = i + 1

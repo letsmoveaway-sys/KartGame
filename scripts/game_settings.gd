@@ -31,6 +31,7 @@ static var values := {
 	"ai_count": 5,       # AI opponents on the grid, 0..11
 	"ai_level": 1,       # 0 Rookie, 1 Club, 2 Fast, 3 Pro
 	"ai_start": 2,       # where you start: 0 front, 1 middle, 2 back
+	"penalties": 1,      # 0 off, 1 lenient, 2 Club 100 strict (RaceControl.MODE_*)
 	"map": true,         # the track map in the HUD
 }
 
