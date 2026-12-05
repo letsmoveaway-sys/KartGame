@@ -90,6 +90,17 @@ var lift_grip_loss := 0.03      # rear grip lost when the inner wheel is fully u
 var brake_assist := true        # keyboard assist: brake force backs off as the rear tyres use grip for cornering
 
 # --- Resistance ---
+# Tucking: karters duck their head and shoulders on the straights. A kart has a tiny frontal area (mostly the driver and
+# the front wheels), so the gain is small: ESTIMATE 6 % of the drag area. It only works with the driver settled: braking or
+# a lot of steering lifts the head again.
+const TUCK_DRAG_GAIN := 0.06
+const TUCK_BRAKE_LIMIT := 0.3
+const TUCK_STEER_LIMIT := 0.35
+var tuck_input := 0.0           # 0..1 wanted (button held, or the AI on a straight)
+var tuck := 0.0                 # 0..1 smoothed, what the driver model shows (the pose hook reads this)
+# Slipstream: the kart in front pushes the air aside, so behind it the drag is lower. Set each tick by AIField from the
+# gap (ESTIMATE: up to 22 % less drag when nose to tail, gone beyond about 9 m or more than 1.3 m off line).
+var draft := 0.0                # fraction of the air drag removed by the tow, 0..~0.22
 var cda := 0.50                 # drag area, m^2 (ESTIMATE; 0.45 -> 0.50 with the power refit so flat out is about 95 km/h, video 93)
 var air_density := 1.2
 var rolling_resistance := 0.015
@@ -297,7 +308,9 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 	var f_front_body := wf * f_front.x + wr * f_front.y
 	var f_body := f_front_body + f_rear   # rear wheels are unsteered
 
-	var drag := -velocity * velocity.length() * 0.5 * air_density * cda
+	var tuck_target := tuck_input if (brake < TUCK_BRAKE_LIMIT and absf(steer_input) < TUCK_STEER_LIMIT) else 0.0
+	tuck += (tuck_target - tuck) * (1.0 - exp(-dt / 0.12))
+	var drag := -velocity * velocity.length() * 0.5 * air_density * cda * (1.0 - draft) * (1.0 - TUCK_DRAG_GAIN * tuck)
 	var roll := Vector2.ZERO
 	if speed > 0.05:
 		roll = -velocity / speed * rolling_resistance * mass * g

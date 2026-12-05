@@ -214,6 +214,88 @@ func _initialize() -> void:
 		s7.step_input(DT)
 	_check("free practice never finishes", s7.player_finish < 0.0 and s7.race_laps == 0)
 
+	print("-- slipstream and tuck")
+	var AIF = load("res://scripts/ai_field.gd")
+	var lead := KartPhysics.new()
+	var fol := KartPhysics.new()
+	lead.reset(Vector2(10.0, 0.0), 0.0)
+	lead.velocity = Vector2(25.0, 0.0)
+	lead.speed = 25.0
+	fol.reset(Vector2.ZERO, 0.0)
+	fol.velocity = Vector2(25.0, 0.0)
+	fol.speed = 25.0
+	var near: float = AIF.tow(fol, lead)           # 10 m centre to centre = 8 m nose to tail
+	lead.position = Vector2(3.5, 0.0)
+	var close: float = AIF.tow(fol, lead)          # about 1.6 m nose to tail
+	lead.position = Vector2(3.5, 1.6)
+	var off: float = AIF.tow(fol, lead)
+	lead.position = Vector2(30.0, 0.0)
+	var far: float = AIF.tow(fol, lead)
+	lead.position = Vector2(3.5, 0.0)
+	lead.velocity = Vector2(4.0, 0.0)
+	lead.speed = 4.0
+	var slow_lead: float = AIF.tow(fol, lead)
+	lead.speed = 25.0
+	lead.velocity = Vector2(25.0, 0.0)
+	lead.position = Vector2(-3.5, 0.0)
+	var behind: float = AIF.tow(fol, lead)
+	_check("tow nose to tail is strong, 8 m back is weak, 20+ m is none", close > 0.18 and near < 0.06 and far == 0.0, "close %.2f near %.2f far %.2f" % [close, near, far])
+	_check("no tow when 1.6 m off line, behind, or when the leader is crawling", off == 0.0 and behind == 0.0 and slow_lead == 0.0)
+	var res := {}
+	for mode in ["plain", "tow", "tuck", "both", "tuck_braking"]:
+		var k := KartPhysics.new()
+		k.reset(Vector2.ZERO, 0.0)
+		for i in int(40.0 / DT):
+			k.throttle = 1.0
+			k.brake = 0.0
+			k.steer_input = 0.0
+			k.draft = 0.2 if mode in ["tow", "both"] else 0.0
+			k.tuck_input = 1.0 if mode in ["tuck", "both", "tuck_braking"] else 0.0
+			if mode == "tuck_braking":
+				k.brake = 0.5
+				k.throttle = 0.0
+			k.step(DT, 1.0)
+		res[mode] = [k.speed, k.tuck]
+	print("   top speed after 40 s: plain %.2f, tow %.2f, tuck %.2f, both %.2f m/s" % [res["plain"][0], res["tow"][0], res["tuck"][0], res["both"][0]])
+	_check("the tow adds top speed (0.5-3 m/s)", res["tow"][0] - res["plain"][0] > 0.5 and res["tow"][0] - res["plain"][0] < 3.0)
+	_check("tucking adds a little (0.1-1 m/s), less than the tow", res["tuck"][0] - res["plain"][0] > 0.1 and res["tuck"][0] < res["tow"][0])
+	_check("tow and tuck add up", res["both"][0] > res["tow"][0])
+	_check("the head comes up when braking", res["tuck_braking"][1] < 0.05 and res["tuck"][1] > 0.95)
+	# On the track: a follower in a field has a tow, the leader does not
+	var s8 := _session(2, 3, 1)
+	var f8 = s8.field
+	var l_a = f8.karts[0]
+	var f_a = f8.karts[1]
+	var ln = f8.line
+	l_a.skill = 0.9
+	f_a.skill = 0.9
+	var n8: int = ln.pts.size()
+	l_a.place(ln.pts[n8 - 14], ln.hd[n8 - 14], 0.0, 0.0)      # on the main straight, already at speed
+	f_a.place(ln.pts[n8 - 17], ln.hd[n8 - 17], 0.0, 0.0)
+	l_a.kart.velocity = Vector2.from_angle(ln.hd[n8 - 14]) * 20.0
+	f_a.kart.velocity = Vector2.from_angle(ln.hd[n8 - 17]) * 20.0
+	l_a.kart.speed = 20.0
+	f_a.kart.speed = 20.0
+	l_a.skill = 0.9
+	f_a.skill = 0.9
+	l_a.line_pref = 0.0
+	f_a.line_pref = 0.0
+	s8.release_grid()
+	s8.grid_hold = false
+	s8.kart.reset(Vector2(5000, 5000), 0.0)
+	var peak := 0.0
+	for i in int(3.0 / DT):
+		f8.step(DT)
+		peak = maxf(peak, f_a.kart.draft)
+	print("   follower draft %.2f, leader draft %.2f, tuck %.2f / %.2f" % [f_a.kart.draft, l_a.kart.draft, f_a.kart.tuck, l_a.kart.tuck])
+	_check("in the field the follower gets a tow and the leader does not", peak > 0.05 and l_a.kart.draft < 0.01, "peak %.2f" % peak)
+	_check("AI karts tuck on straights", f_a.kart.tuck > 0.5 or l_a.kart.tuck > 0.5)
+	var s9 := _session(0, 1, 0)
+	s9.raw_override = {"key_steer": 0.0, "key_throttle": 1.0, "key_brake": 0.0, "tuck": 1.0}
+	for i in 240:
+		s9.step_input(DT)
+	_check("the player's tuck input reaches the kart", s9.kart.tuck > 0.5)
+
 	print("-- settings and menu helpers")
 	var s4 := _session(11, 0, 0)
 	_check("11 opponents (a full Club 100 grid of 12)", s4.field != null and s4.field.karts.size() == 11 and s4.field.standings().size() == 12)

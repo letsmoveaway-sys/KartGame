@@ -63,6 +63,10 @@ func _make_rig(a) -> Dictionary:
 		m.visible = false
 		rig["lods"].append(m)
 		if li == 0:
+			var hm := m.find_child("Helmet", true, false) as Node3D
+			if hm != null:
+				rig["helmet"] = hm
+				rig["helmet_base"] = hm.position
 			for wn in ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]:
 				var w := m.find_child(wn, true, false) as Node3D
 				if w == null:
@@ -183,6 +187,8 @@ func update(delta: float) -> void:
 				(r["lods"][i] as Node3D).visible = i == lod
 			r["lod"] = lod
 		if lod == 0:
+			if r.has("helmet"):
+				(r["helmet"] as Node3D).position = (r["helmet_base"] as Vector3) + Vector3(0.05, -0.07, 0.0) * kart.tuck   # head dip
 			for pv in r["front"]:
 				(pv as Node3D).rotation.y = -kart.steer
 			for i in r["spin"].size():

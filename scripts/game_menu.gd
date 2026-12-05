@@ -24,6 +24,7 @@ const KEYS := [
 	["Steer", "A D / Left Right", "Left or right stick"],
 	["Reset to the line", "R", "Y"],
 	["Change camera", "C", "X"],
+	["Tuck (duck your head on the straights)", "Left Shift (hold)", "D-pad down (hold)"],
 	["Handling preset", "F1", "Left bumper"],
 	["Next track", "F3", "Right bumper"],
 	["Assists on / off", "F5", "Start"],

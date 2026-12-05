@@ -142,6 +142,7 @@ func step(dt: float, others: Array) -> void:
 		driver.update(dt * 2.0)
 	kart.steer_input = driver.steer
 	kart.throttle = driver.throttle
+	kart.tuck_input = driver.tuck
 	kart.brake = driver.brake
 	_locate()
 	# Surface: tarmac, or grass and gravel beyond the edge.
@@ -231,7 +232,16 @@ func _racecraft(dt: float, others: Array) -> void:
 	var room := maxf(half - 1.0, 0.8)
 	var want := line_pref
 	var cap := 1000.0
-	if blocker != null and bds < 9.0 + 4.0 * aggression:
+	# Slipstream: on a straight, sit in the tow and pull out late (about 3-4 m back) so the tow carries it past. In a
+	# braking zone or corner it goes for the gap straight away.
+	var in_tow: bool = blocker != null and driver.straight and kart.speed > 14.0 and pass_dir == 0.0 \
+		and bds > 3.0 + 1.2 * aggression and absf(float(blocker["lat"]) - lateral) < 1.0
+	if in_tow:
+		pass_clock = 0.0
+		want = line_pref
+		if bds < 5.0:
+			cap = float(blocker["speed"]) + 3.0   # close the last metres, no rear-ending
+	elif blocker != null and bds < 9.0 + 4.0 * aggression:
 		if pass_dir == 0.0:
 			var go_right := (float(blocker["lat"]) < lateral) if absf(float(blocker["lat"]) - lateral) > 0.15 else (lateral < 0.0)
 			if go_right and right_busy and not left_busy:

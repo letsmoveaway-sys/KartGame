@@ -14,6 +14,7 @@ const NAMES := ["Alfie B", "Maya T", "Leo H", "Ruby S", "Finn D", "Isla M", "Noa
 const COLOURS := [Color(0.10, 0.38, 0.95), Color(1.0, 0.78, 0.05), Color(0.1, 0.72, 0.28), Color(1.0, 0.46, 0.05),
 	Color(0.62, 0.2, 0.85), Color(0.1, 0.8, 0.85), Color(0.95, 0.35, 0.65), Color(0.6, 0.85, 0.1),
 	Color(0.9, 0.9, 0.9), Color(0.55, 0.32, 0.15), Color(0.45, 0.55, 0.65)]
+const TOW_MAX := 0.22               # most drag a kart can lose in the tow (ESTIMATE, see KartPhysics.draft)
 const START_NAMES := ["Front", "Middle", "Back"]
 
 # Contact: each kart is two circles (nose end and tail end). Karts have bumpers and bounce off each other.
@@ -201,6 +202,7 @@ func step(dt: float) -> void:
 		return
 	_update_player()
 	_snapshot()
+	_update_drafts(dt)
 	for a in karts:
 		a.step(dt, snap)
 		var n := int(floor(a.progress / track.length))
@@ -213,6 +215,41 @@ func step(dt: float) -> void:
 			if session.race_laps > 0 and n >= session.race_laps and a.finish_time < 0.0:
 				a.finish_time = session.race_clock
 	_collide_all()
+
+
+## Slipstream (tow) of kart `b` (ahead) on kart `a` (behind), as the fraction of air drag `a` loses: 0 beyond about 9 m, more
+## than 1.3 m off line, or when the leader is slow. Pure function of the two karts, so it is easy to test.
+static func tow(a: KartPhysics, b: KartPhysics) -> float:
+	if a.speed < 8.0 or b.speed < 8.0:
+		return 0.0
+	var fa := Vector2.from_angle(a.heading)
+	var d := b.position - a.position
+	var ahead := d.dot(fa)
+	if ahead <= 0.0:
+		return 0.0
+	var lat := absf(d.dot(fa.rotated(PI * 0.5)))
+	if Vector2.from_angle(b.heading).dot(fa) < 0.8:
+		return 0.0
+	var gap := ahead - 1.85          # nose to tail: the kart is about 1.85 m long
+	var along := 1.0 - smoothstep(1.0, 9.0, gap)
+	var side := 1.0 - smoothstep(0.55, 1.3, lat)
+	return TOW_MAX * along * side
+
+
+func _update_drafts(dt: float) -> void:
+	var ks := _all_karts()
+	var k := 1.0 - exp(-dt / 0.25)   # the tow builds and dies away over a fraction of a second
+	for i in ks.size():
+		var a: KartPhysics = ks[i]
+		var best := 0.0
+		if not session.grid_hold:
+			for j in ks.size():
+				if j == i:
+					continue
+				var b: KartPhysics = ks[j]
+				if a.position.distance_squared_to(b.position) < 150.0:
+					best = maxf(best, tow(a, b))
+		a.draft += (best - a.draft) * k
 
 
 func _update_player() -> void:

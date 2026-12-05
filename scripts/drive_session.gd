@@ -442,8 +442,10 @@ func _step_player_input(delta: float) -> void:
 	if ai_enabled and ai != null and not arena:
 		kart.analog_input = true   # the AI's inputs are smooth, like a pad
 		ai.update(delta)
+		kart.tuck_input = ai.tuck
 		step(delta, ai.steer, ai.throttle, ai.brake)
 		return
+	kart.tuck_input = float(raw.get("tuck", 1.0 if (InputMap.has_action("tuck") and Input.is_action_pressed("tuck")) else 0.0))   # hold to duck your head
 	var r := compute_input(raw, kart.speed)
 	kart.analog_input = input_device.begins_with("pad")   # a stick or wheel is smooth: less steering rate limiting at speed
 	step(delta, r["steer"], r["throttle"], r["brake"])
@@ -800,6 +802,10 @@ func hud_text(keys_line: String) -> String:
 	var surf_tag := ("   [%s]" % SURFACE_NAMES[surface_id].to_upper()) if (surface_id != 0 and not arena) else ""
 	if ai_enabled:
 		surf_tag += "   AI DRIVING (F8)"
+	if kart.draft > 0.02:
+		surf_tag += "   TOW %d%%" % roundi(kart.draft * 100.0)
+	if kart.tuck > 0.5:
+		surf_tag += "   TUCK"
 	if tyre_dirt > 0.05:
 		surf_tag += "   dirt %.0f%%" % (tyre_dirt * 100.0)
 	if marble_under > 0.1:
@@ -823,12 +829,12 @@ static func setup_input() -> void:
 		"throttle": [KEY_W, KEY_UP], "brake": [KEY_S, KEY_DOWN],
 		"steer_left": [KEY_A, KEY_LEFT], "steer_right": [KEY_D, KEY_RIGHT],
 		"reset": [KEY_R], "preset": [KEY_F1], "arena": [KEY_F2], "next_track": [KEY_F3],
-		"switch_view": [KEY_F4], "camera": [KEY_C], "assists": [KEY_F5], "ai_drive": [KEY_F8],
+		"switch_view": [KEY_F4], "camera": [KEY_C], "assists": [KEY_F5], "ai_drive": [KEY_F8], "tuck": [KEY_SHIFT],
 	}
 	var buttons := {
 		"throttle": JOY_BUTTON_A, "brake": JOY_BUTTON_B, "reset": JOY_BUTTON_Y, "camera": JOY_BUTTON_X,
 		"preset": JOY_BUTTON_LEFT_SHOULDER, "next_track": JOY_BUTTON_RIGHT_SHOULDER, "arena": JOY_BUTTON_DPAD_UP,
-		"switch_view": JOY_BUTTON_BACK, "assists": JOY_BUTTON_START,
+		"switch_view": JOY_BUTTON_BACK, "assists": JOY_BUTTON_START, "tuck": JOY_BUTTON_DPAD_DOWN,
 	}
 	for action in map:
 		if InputMap.has_action(action):

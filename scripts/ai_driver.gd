@@ -21,6 +21,8 @@ var target_speed := 0.0
 var lat_offset := 0.0        # m the target line is moved to the right of the racing line (negative = left)
 var speed_scale := 1.0       # fraction of the planned speed this driver carries (skill, mistakes)
 var speed_cap := 1000.0      # m/s ceiling, set when stuck behind a slower kart
+var tuck := 0.0              # 1 = duck the head (on a straight, flat out)
+var straight := false        # the line ahead is straight (about 40 m)
 
 # Gains (tuned in the mirror on Kart Silverstone GP, balanced preset)
 var k_e := 0.9               # cross-track (Stanley): atan(k_e * e / v)
@@ -95,12 +97,15 @@ func update(_dt: float) -> void:
 	if need_dec > brake_trigger * a_br:
 		a_cmd = minf(a_cmd, -need_dec * brake_gain)
 	var amax := line.accel_at(spd)
+	var k_far := absf(float(line.sample(line.k, i, t, v * 0.8 + 14.0)[0]))
+	straight = absf(kap) < 0.006 and k_far < 0.008
 	if a_cmd >= 0.0:
 		throttle = 1.0 if a_cmd >= amax else clampf(a_cmd / maxf(amax, 0.2), 0.0, 1.0)
 		brake = 0.0
 	else:
 		throttle = 0.0
 		brake = clampf(-a_cmd / a_br, 0.0, 1.0)
+	tuck = 1.0 if (straight and throttle > 0.8 and spd > 12.0 and absf(steer) < 0.3) else 0.0
 
 
 ## Same lock the kart's steer assist allows (KartPhysics.step), so steer is a fraction of what the kart will do.

@@ -19,6 +19,7 @@ const MAX_HEAD_YAW := 0.40
 const HEAD_ROLL_K := 0.0010      # extra head tilt into the corner on top of the torso
 const MAX_HEAD_ROLL := 0.10
 const HEAD_PITCH_COUNTER := 0.7  # the head resists pitching with the torso
+const TUCK_PITCH := 0.22         # rad of extra forward lean at full tuck (simple hook: kart.tuck 0..1; the driver-model rebuild can replace this)
 
 var ok := false
 var _pelvis_pivot := Node3D.new()
@@ -87,7 +88,7 @@ func update(delta: float, kart: KartPhysics, wheel: Node3D) -> void:
 	var k := 1.0 - exp(-FOLLOW * delta) if delta > 0.0 else 1.0
 	var a_lat := kart.yaw_rate * kart.speed
 	_roll = lerpf(_roll, clampf(a_lat * TORSO_ROLL_K, -MAX_TORSO_ROLL, MAX_TORSO_ROLL), k)
-	_pitch = lerpf(_pitch, clampf(kart.ax_body * TORSO_PITCH_K, -MAX_TORSO_PITCH, MAX_TORSO_PITCH), k)
+	_pitch = lerpf(_pitch, clampf(kart.ax_body * TORSO_PITCH_K, -MAX_TORSO_PITCH, MAX_TORSO_PITCH) + kart.tuck * TUCK_PITCH, k)
 	_yaw = lerpf(_yaw, clampf(-kart.steer * HEAD_YAW_K, -MAX_HEAD_YAW, MAX_HEAD_YAW), k)
 	_head_roll = lerpf(_head_roll, clampf(a_lat * HEAD_ROLL_K, -MAX_HEAD_ROLL, MAX_HEAD_ROLL), k)
 	var fwd := Vector3(1.0, 0.0, 0.0)     # roll axis (model forward)
@@ -95,7 +96,7 @@ func update(delta: float, kart: KartPhysics, wheel: Node3D) -> void:
 	var rt := Basis(fwd, _roll) * Basis(side, _pitch)
 	_pelvis_pivot.transform = Transform3D(rt, _pelvis_pos - rt * _pelvis_pos)
 	var rh := Basis(Vector3.UP, _yaw) * Basis(fwd, _head_roll) * Basis(side, -_pitch * HEAD_PITCH_COUNTER)
-	_neck_pivot.transform = Transform3D(rh, _neck_pos - rh * _neck_pos)
+	_neck_pivot.transform = Transform3D(rh, _neck_pos - rh * _neck_pos + Vector3(0.05, -0.07, 0.0) * kart.tuck)   # head dips forward and down in a tuck
 	for a in _arms:
 		_pose_arm(a, wheel)
 
