@@ -11,7 +11,7 @@ Reference frames: reference/m1a/ (laptop only, git-ignored). Game shots: run_sho
 - [x] Broader, flatter kart nose (rebuilt with Blender, headless: blender --background --python-expr exec build_kart.py). LOD models not rebuilt yet. Driver's shoe still not modelled (Opus)
 - [x] Distant blue building recoloured to muted grey; lamps and tyre wall spacing checked against real frames and left as is (Sonnet)
 - [x] FOV checked: framing matches; remaining edge-line difference is the real kart sitting left of centre (not a lens issue)
-- [ ] Still low-poly: trees (large faceted canopies); consider denser, softer foliage (Sonnet)
+- [x] Oak trees rebuilt: ~40 smooth-shaded leaf clumps each (3.2k-3.7k tris), softer canopies. Pines unchanged. Next level would need alpha leaf textures (Sonnet)
 
 ## Physics: real values (done 2026-12-05, details in claude/physics-values.md)
 - [x] Clutch engagement at 4000 rpm (lock-up 7000 is a guess) (Sonnet)

@@ -146,7 +146,7 @@ for i, o in enumerate(lights):
 done([gantry] + lights, "gantry")
 
 # ------------------------------------------------------------------ 4. trees (stylised low-poly, flat shaded)
-def blob(name, r, loc, m, c, sub=1, jitter=0.18):
+def blob(name, r, loc, m, c, sub=2, jitter=0.22):
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
@@ -155,7 +155,7 @@ def blob(name, r, loc, m, c, sub=1, jitter=0.18):
     bm.to_mesh(me); bm.free()
     o = kh.new_obj(name, me, c, m)
     o.location = loc
-    return kh.flat(o)
+    return kh.smooth(o, 80) or o
 
 def leaf_shade(m_base):
     pass
@@ -176,16 +176,16 @@ for variant in range(2):
                              bevel_res=0))
         # a leaf mass around each branch tip hides the limb ends
         parts.append(blob("skirt", rng.uniform(1.5, 1.9), (math.cos(a) * 1.4, math.sin(a) * 1.4, hgt * 0.62), M["leaf1"], C))
-    n_blob = 10 + variant * 2
+    n_blob = 34 + variant * 6
     for k in range(n_blob):
         phi = k * 2.399963 + variant                  # golden-angle spiral over a squashed sphere
         zf = -0.45 + 1.45 * (k + 0.5) / n_blob        # -0.45 (skirt) .. 1.0 (top)
         ring = math.sqrt(max(0.0, 1.0 - zf * zf))
-        parts.append(blob("leaves", rng.uniform(1.7, 2.3),
-                          (math.cos(phi) * 2.0 * ring, math.sin(phi) * 2.0 * ring, cz + zf * 1.9), M["leaf1"], C))
+        parts.append(blob("leaves", rng.uniform(0.95, 1.5),
+                          (math.cos(phi) * 2.4 * ring, math.sin(phi) * 2.4 * ring, cz + zf * 2.0), M["leaf1"], C))
     parts.append(blob("crown", 2.5, (0, 0, cz + 0.3), M["leaf1"], C))
     tr = kh.join(parts, "Tree_Oak%d" % variant)
-    kh.flat(tr)
+    kh.smooth(tr, 85)
     tree_paint(tr, variant)
     done([tr], "tree_oak%d" % variant)
 
