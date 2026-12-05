@@ -275,7 +275,7 @@ def load_image(path, name):
     return img
 
 
-def mat_paint(name, img, rough=0.42, coat=0.35):
+def mat_paint(name, img, rough=0.30, coat=0.85):
     m = bpy.data.materials.get(name)
     if m:
         bpy.data.materials.remove(m)

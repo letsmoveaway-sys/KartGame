@@ -110,17 +110,23 @@ func _tint(m: Node3D, a, li: int) -> void:
 					mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 					_mats[key] = mat
 				mi.set_surface_override_material(si, _mats[key])
-			elif nm == "Livery_Suit" or nm == "Livery_Helmet":
+			elif nm.begins_with("Livery_Suit") or nm.begins_with("Livery_Helmet"):
+				var is_helmet := nm.begins_with("Livery_Helmet")
+				var c: Color = a.colour
+				if is_helmet:
+					c = Color.from_hsv(fposmod(c.h + 0.5, 1.0), 0.75, 0.95)   # helmet in a contrasting colour
+				else:
+					c = c.darkened(0.25)
+				var tex := base.albedo_texture
 				var key2 := "%d|%d|%s" % [a.colour_idx, li, nm]
 				if not _mats.has(key2):
 					var mat2 := base.duplicate() as BaseMaterial3D
 					mat2.vertex_color_use_as_albedo = false
-					var c: Color = a.colour
-					if nm == "Livery_Helmet":
-						c = Color.from_hsv(fposmod(c.h + 0.5, 1.0), 0.75, 0.95)   # helmet in a contrasting colour
+					if tex != null:
+						mat2.albedo_texture = _paint_texture(tex, c, a.colour_idx)   # red panels take the AI's colour
+						mat2.albedo_color = Color.WHITE
 					else:
-						c = c.darkened(0.25)
-					mat2.albedo_color = c
+						mat2.albedo_color = c
 					_mats[key2] = mat2
 				mi.set_surface_override_material(si, _mats[key2])
 
@@ -128,8 +134,9 @@ func _tint(m: Node3D, a, li: int) -> void:
 ## The red livery image with its red turned into `col` (white stripes and black stay). 512 px is plenty for a kart that is
 ## usually a few metres away or more.
 func _paint_texture(src: Texture2D, col: Color, idx: int) -> Texture2D:
-	if _paint.has(idx):
-		return _paint[idx]
+	var ckey := "%d|%d" % [idx, src.get_instance_id()]
+	if _paint.has(ckey):
+		return _paint[ckey]
 	var img := src.get_image()
 	if img.is_compressed():
 		img.decompress()
@@ -156,7 +163,7 @@ func _paint_texture(src: Texture2D, col: Color, idx: int) -> Texture2D:
 	var out := Image.create_from_data(512, 512, false, Image.FORMAT_RGBA8, d)
 	out.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(out)
-	_paint[idx] = tex
+	_paint[ckey] = tex
 	return tex
 
 

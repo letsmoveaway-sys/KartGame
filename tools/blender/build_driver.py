@@ -135,6 +135,109 @@ def paint_m(o, fn, aa=0.008):
             ca.data[li].color = (col[0], col[1], col[2], 1.0)
 
 
+
+def _srgb(x):
+    return 1.055 * (x ** (1 / 2.4)) - 0.055 if x > 0.0031308 else 12.92 * x
+
+
+def texturise(o, fn, size, tag):
+    """Replaces the vertex paint with a real texture: unwraps the object, then evaluates the design fn(world_pos,
+    world_normal, material_name) for every texel (so panel edges are as crisp as the texture, whatever the mesh
+    density), and swaps each Livery_* material for a textured copy named Livery_<kind>_<tag>. The game recolours that
+    texture for the AI karts (red -> their colour)."""
+    import numpy as np
+    from mathutils import Vector
+    bpy.context.view_layer.update()
+    for ob in bpy.context.view_layer.objects:
+        ob.select_set(False)
+    bpy.context.view_layer.objects.active = o
+    o.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.004)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    me = o.data
+    me.calc_loop_triangles()
+    uvl = me.uv_layers.active.data
+    mw = o.matrix_world
+    m3 = mw.to_3x3()
+    wpos = [mw @ v.co for v in me.vertices]
+    wnor = [(m3 @ v.normal).normalized() for v in me.vertices]
+    names = [m.name if m else "" for m in me.materials]
+    img = np.zeros((size, size, 3), np.float32)
+    cov = np.zeros((size, size), bool)
+    for t in me.loop_triangles:
+        uv = [np.array(uvl[li].uv) * size for li in t.loops]
+        x0 = max(int(math.floor(min(u[0] for u in uv))) - 1, 0)
+        x1 = min(int(math.ceil(max(u[0] for u in uv))) + 1, size - 1)
+        y0 = max(int(math.floor(min(u[1] for u in uv))) - 1, 0)
+        y1 = min(int(math.ceil(max(u[1] for u in uv))) + 1, size - 1)
+        xs, ys = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        a, b, c = uv
+        d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+        if abs(d) < 1e-9:
+            continue
+        w0 = ((b[1] - c[1]) * (xs - c[0]) + (c[0] - b[0]) * (ys - c[1])) / d
+        w1 = ((c[1] - a[1]) * (xs - c[0]) + (a[0] - c[0]) * (ys - c[1])) / d
+        w2 = 1.0 - w0 - w1
+        eps = -0.02       # slightly generous so shared edges leave no gaps
+        ins = (w0 >= eps) & (w1 >= eps) & (w2 >= eps)
+        if not ins.any():
+            continue
+        v0, v1, v2 = t.vertices
+        mname = names[me.polygons[t.polygon_index].material_index] if names else ""
+        iy, ix = np.nonzero(ins)
+        for yy, xx in zip(iy, ix):
+            ww = (max(w0[yy, xx], 0.0), max(w1[yy, xx], 0.0), max(w2[yy, xx], 0.0))
+            tot = sum(ww)
+            ww = [q / tot for q in ww]
+            p = wpos[v0] * ww[0] + wpos[v1] * ww[1] + wpos[v2] * ww[2]
+            n = (wnor[v0] * ww[0] + wnor[v1] * ww[1] + wnor[v2] * ww[2]).normalized()
+            col = fn(p, n, mname)
+            img[y0 + yy, x0 + xx] = (col[0], col[1], col[2])
+            cov[y0 + yy, x0 + xx] = True
+    for _ in range(4):                                         # pad outwards so mip-maps and seams stay clean
+        for sh, ax in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
+            nc = np.roll(cov, sh, ax)
+            ni = np.roll(img, sh, ax)
+            fill = (~cov) & nc
+            img[fill] = ni[fill]
+            cov = cov | fill
+    img = np.clip(img, 0.0, 1.0)
+    enc = img      # the design colours were chosen as vertex colours (read raw by the game), so store them raw
+    rgba = np.concatenate([enc, np.ones((size, size, 1), np.float32)], axis=2)
+    im = bpy.data.images.new("tex_" + tag, size, size, alpha=False)
+    im.pixels.foreach_set(rgba.ravel())
+    im.update()
+    import tempfile
+    tmp = os.path.join(tempfile.gettempdir(), "kh_tex_%s.png" % tag)    # round-trip through a file so the export sees the pixels
+    im.filepath_raw = tmp
+    im.file_format = 'PNG'
+    im.save()
+    bpy.data.images.remove(im)
+    im = bpy.data.images.load(tmp)
+    im.name = "tex_" + tag
+    im.colorspace_settings.name = 'sRGB'
+    im.pack()
+    for si, m in enumerate(list(me.materials)):
+        if m is None or not m.name.startswith("Livery_") or "_" + tag in m.name:
+            continue
+        nm = bpy.data.materials.new("%s_%s" % (m.name, tag))
+        nm.use_nodes = True
+        nt = nm.node_tree
+        bsdf = nt.nodes.get("Principled BSDF")
+        old = m.node_tree.nodes.get("Principled BSDF")
+        bsdf.inputs["Roughness"].default_value = old.inputs["Roughness"].default_value
+        bsdf.inputs["Coat Weight"].default_value = old.inputs["Coat Weight"].default_value
+        tn = nt.nodes.new("ShaderNodeTexImage")
+        tn.image = im
+        nt.links.new(tn.outputs["Color"], bsdf.inputs["Base Color"])
+        me.materials[si] = nm
+    if "Col" in me.color_attributes:
+        me.color_attributes.remove(me.color_attributes["Col"])   # no vertex colour on top of the texture
+    return im
+
+
 def soften(o, strength=0.7):
     """Smooth the per-face paint across neighbouring faces: each corner takes a blend of its own face colour and the
     average colour of every face meeting at that vertex. Hard edges between suit panels stop stair-stepping along
@@ -240,8 +343,7 @@ def suit_torso(p, n):
     return SUIT
 
 
-paint_m(torso, lambda p, n, m: suit_torso(p, n))
-soften(torso, 0.15)
+texturise(torso, lambda p, n, m: suit_torso(p, n), 1024, "torso")
 
 # ------------------------------------------------------------------ arms (A5: upper arm and forearm are separate
 # objects with their origin at the joint, so the game can pose them with two-bone IK against the turning wheel)
@@ -305,10 +407,8 @@ for s, sn in ((1, "L"), (-1, "R")):
     cuff.location = hand - d * 0.055
     gl.append(cuff)
     fo = kh.join([fo] + gl, "Arm_%s_Fore" % sn)
-    paint_m(up, suit_arm)
-    paint_m(fo, suit_arm)
-    soften(up, 0.15)
-    soften(fo, 0.15)
+    texturise(up, suit_arm, 512, "upper" + sn)
+    texturise(fo, suit_arm, 512, "fore" + sn)
     kh.set_origin(up, sh)          # pivot at the shoulder
     kh.set_origin(fo, elbow)       # pivot at the elbow
     ARM_PARTS[s] = (up, fo, sh, elbow)
@@ -365,8 +465,7 @@ for s, sn in ((1, "L"), (-1, "R")):
         if abs(n.y) > 0.8 and n.y * p.y > 0 and 0.15 < p.z < 0.31:
             return SUIT2                                       # red side stripe
         return SUIT
-    paint_m(leg, suit_leg)
-    soften(leg, 0.15)
+    texturise(leg, suit_leg, 512, "leg" + sn)
     kh.set_origin(leg, hip)
     joint("Joint_Hip_" + sn, hip)
 
@@ -442,8 +541,7 @@ def helmet_paint(p, n, mat=""):
     return (0.88, 0.88, 0.90)
 
 
-paint_m(helmet, helmet_paint, aa=0.006)
-soften(helmet, 0.4)
+texturise(helmet, helmet_paint, 1024, "helmet")
 
 # ------------------------------------------------------------------ eye point for the driver's-eye camera
 eye = bpy.data.objects.new("EyePoint", None)

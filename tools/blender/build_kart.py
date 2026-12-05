@@ -307,7 +307,7 @@ for s in (1, -1):
                              (math.radians(90), 0, math.radians(-90)), M["white"], C, extrude=0.0012))
     body.append(kh.rbox("rb_pad", (0.012, 0.22, 0.06), (-0.862, s * 0.17, 0.10), M["pad"], C, bevel=0.005))
 # Kart number on the rear bumper (red plate, white number) and on the nose top (A4)
-body.append(kh.rbox("rear_plate", (0.008, 0.15, 0.085), (-0.874, 0.0, 0.215), M["red"], C, bevel=0.003))
+body.append(kh.cyl("rear_plate", 0.078, 0.008, (-0.874, 0.0, 0.215), M["red"], C, verts=48, axis='X'))   # round, like the real plates
 body.append(kh.text_mesh("rear_num", KART_NUMBER, 0.07, (-0.879, 0.0, 0.215),
                          (math.radians(90), 0, math.radians(-90)), M["white"], C, extrude=0.0015))
 body.append(kh.text_mesh("nose_num", KART_NUMBER, 0.085, (0.955, 0.0, 0.1275),
@@ -334,8 +334,8 @@ def panel_paint(p, n):
 
 kl.assign_uvs(panel, "panel", ATLAS, M["paint"])
 body.append(panel)
-plate = kh.shaped_box("plate", (0.006, 0.25, 0.14), PC + RT @ Vector((0.009, 0, 0.075)), M["red"], C, fn=panel_fn,
-                      sub=(1, 8, 4), bevel=0.002, rot=(0, PANEL_TILT, 0))
+plate = kh.cyl("plate", 0.088, 0.006, PC + RT @ Vector((0.009, 0, 0.075)), M["red"], C, verts=64, axis='X',
+               rot=(0, PANEL_TILT, 0))   # round front number plate
 body.append(plate)
 FACE_FWD = RT @ Euler((math.radians(90), 0, math.radians(90))).to_matrix()
 body.append(kh.text_mesh("num_front", KART_NUMBER, 0.12, PC + RT @ Vector((0.014, 0, 0.075)), FACE_FWD.to_euler(), M["white"], C,

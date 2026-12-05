@@ -40,7 +40,8 @@ AI balanced flying lap: 84.4 s -> 75.2 s against the video's 72.0 s (+3.2 s). Li
 - [x] New driver: black suit with red yoke, belt, side panels and arm stripes; white helmet with red crown stripe, side swoosh, orange mirrored visor, vents and spoiler; black gloves with red back stripe and fingers wrapped on the rim; tall black boots with red toe cap, heel tab and grey sole; legs split into Leg_L / Leg_R. Driver is about 40k tris (was about 60k), full kart 134k (was 144k), LOD1 27k, LOD2 8k
 - [x] Posing (scripts/driver_rig.gd): lean into corners up to 8 deg, shoulders turn with the wheel, weight shifts sideways, head looks into the turn, throttle foot (right) and brake foot (left) press, arms follow the wheel with IK. Head-dip tuck follows kart.tuck (head down, torso forward, elbows in). AI karts within 28 m use the same rig
 - [x] Driver-view camera looks down a little more (tilt -0.22) so the boots show beside the steering column. Screenshots: run_driver_shots.bat (tools/driver_shots.gd)
-- [ ] Paint is per-vertex colour, so panel edges are soft; a UV texture bake would give crisp sponsor logos and a back number (Sonnet)
+- [x] Suit, gloves, boots and helmet paint baked into real textures (build_driver.py texturise(): unwrap, evaluate the design per texel), so panels and stripes are crisp; AI karts recolour the red in those textures. Kart: round front and rear number plates, glossier paint (rough 0.30, clearcoat 0.85) (Sonnet)
+- [ ] Sponsor logos and a back number on the suit; nose and bumper shapes still smooth lofts, could be rounder against Club 100 photos (Sonnet)
 - [ ] Real-hardware fps check with 11 AI (Dan)
 - [ ] Club 100 Facebook photos as reference: the browser was logged out (login wall), so not used. Dan can sign in once in the built-in browser, then Claude can study Junior liveries, suits and helmets
 
