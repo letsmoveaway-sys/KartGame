@@ -204,6 +204,7 @@ func step(dt: float) -> void:
 	_snapshot()
 	_update_drafts(dt)
 	for a in karts:
+		a.player_gap = player_progress - a.progress
 		a.step(dt, snap)
 		var n := int(floor(a.progress / track.length))
 		if n > a.laps_done and not a.held:

@@ -6,6 +6,7 @@ extends Control
 
 signal restart_pressed
 signal menu_pressed
+signal replay_pressed
 
 const FLAG_TIME := 2.8
 var game
@@ -19,6 +20,7 @@ var table: GridContainer
 var title: Label
 var btn_restart: Button
 var btn_menu: Button
+var btn_replay: Button
 
 
 func _ready() -> void:
@@ -47,13 +49,16 @@ func _ready() -> void:
 	btn_restart.text = "RESTART RACE"
 	btn_menu = Button.new()
 	btn_menu.text = "MAIN MENU"
-	for b in [btn_restart, btn_menu]:
+	btn_replay = Button.new()
+	btn_replay.text = "WATCH REPLAY"
+	for b in [btn_restart, btn_replay, btn_menu]:
 		b.custom_minimum_size = Vector2(190, 46)
 		b.add_theme_font_size_override("font_size", 20)
 		hb.add_child(b)
 	vb.add_child(hb)
 	btn_restart.pressed.connect(func(): restart_pressed.emit())
 	btn_menu.pressed.connect(func(): menu_pressed.emit())
+	btn_replay.pressed.connect(func(): replay_pressed.emit())
 	panel.visible = false
 	add_child(panel)
 

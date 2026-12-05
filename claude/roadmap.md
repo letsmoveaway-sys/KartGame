@@ -86,3 +86,15 @@ Re-ran everything after the realism and frame-rate work. All suites pass (physic
 - [x] Quality tiers: Full / Balanced / Light (F7 cycles, Setup selector; old saved "light" is migrated). Frame times on the laptop in a 12-kart race, vsync off: full about 32 fps, **balanced about 45 fps (new default)**, light about 57 fps. Balanced drops only SSAO (about 8 ms on this iGPU).
 - [x] Repo hygiene: k1_test writes its lap log to user://laps and sound_test writes its wavs to the Godot user folder, so running tests no longer changes tracked files.
 - [ ] Still the biggest gaps (objective): nobody has driven it by feel yet (Dan and Oli); main3d.gd is about 2,200 lines (split world / kart / camera / HUD, Opus with the tests as a net); sound is synthesised and untuned by ear; AI laps are all within about 2 s and never defend; one real track (Club 100 North track mapping is in its own thread); trees, buildings and tarmac wear are still low-poly and clean.
+
+## Feature list: weather (added by Dan 2026-12-05, not started)
+- [ ] Rain and wet-track grip (lower tyre friction, longer braking, easier slides; drying as the track dries)
+- [ ] Wet tyres (a tyre choice that suits the wet and loses grip on a dry track) and a rain sound layer
+- [ ] Spray behind karts, puddles and drying lines on the tarmac (the racing line dries first)
+- [ ] Skies: sunny or overcast (and rain clouds), with matching light, fog and grading
+- [ ] Menu option to pick the weather (Setup screen), saved in settings; the AI must cope with the wet (slower, wider braking)
+
+## AI driving and replay (2026-12-05, Sonnet)
+- [x] AI racecraft: quick karts close behind are defended against (one move towards the chaser's side, then a cool-down; not for timid drivers, never weaving); each driver's pace wanders about 1.2% and the field eases or pushes up to 2% with the player's gap so races stay close. Test: run_aicraft.bat (11 checks).
+- [x] Replay with cinematic cameras (scripts/replay.gd): records every kart at 60 Hz (up to 5 min) and replays through the live karts so models, wheels and sounds work unchanged. Pause menu > WATCH REPLAY (last 30 s), results screen > WATCH REPLAY (whole race). Keys: Space pause, Left/Right skip 5 s, Up/Down speed (0.25x to 4x), Tab driver, 1-6 lock a shot, 0 auto, Esc exit. Shots: TV pan, chase, onboard, helicopter, low front, tracking; the auto director cuts between them. Test: run_replay.bat (17 checks); shots: tools/replay_shots.gd. Note: the onboard shot is a nose-style view; the driver's helmet view is its own design, not matched to the reference footage.
+- [ ] Trees, buildings and worn tarmac (Dan's "number 5" as the coordinator read it) not yet done.

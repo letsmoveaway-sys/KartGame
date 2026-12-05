@@ -97,6 +97,8 @@ func close() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if game.replay != null and game.replay.active:
+		return
 	if event.is_action_pressed("pause") and not event.is_echo():
 		get_viewport().set_input_as_handled()
 		if not visible:
@@ -311,6 +313,7 @@ func _screen_root() -> void:
 	else:
 		_btn("RESUME", close, true)
 		_btn("RESTART LAP", _on_restart)
+		_btn("WATCH REPLAY", _on_replay)
 		_btn("SETUP", _goto.bind("setup"))
 		_btn("CONTROLS", _goto.bind("controls"))
 		_btn("SETTINGS", _goto.bind("settings"))
@@ -583,3 +586,10 @@ func _scroll_to_top() -> void:
 	await get_tree().process_frame
 	if scroll != null and is_instance_valid(scroll):
 		scroll.scroll_vertical = 0
+
+
+func _on_replay() -> void:
+	if game.replay == null or not game.replay.can_replay():
+		return
+	close()
+	game.replay.begin("pause")

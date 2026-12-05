@@ -38,6 +38,13 @@ var pass_dir := 0.0              # -1 left, +1 right, 0 none
 var pass_clock := 0.0
 var mistake_clock := 0.0
 var mistake_dir := 0.0
+var defend_clock := 0.0         # s left of a defensive move across the track
+var defend_cool := 0.0          # s before it may defend again (no weaving)
+var defend_dir := 0.0
+var form := 0.0                 # slow wander of pace, about +-1.2% (a driver has good and bad laps)
+var form_phase := 0.0
+var catchup := 1.0              # speed factor from the gap to the player (keeps the race close, about +-2%)
+var player_gap := 0.0           # m of track the player is ahead of this kart (negative = behind), set by AIField
 var stuck_clock := 0.0
 var offset_now := 0.0
 var laps_done := -1             # whole laps since the start line (-1 = still on the grid, behind it)
@@ -261,6 +268,30 @@ func _racecraft(dt: float, others: Array) -> void:
 			pass_dir = 0.0
 		else:
 			want = line_pref + pass_dir * 1.0
+	# Defending: a quick kart right behind on a straight gets its line covered once (a move towards its side, then back),
+	# never weaving. Only drivers with some fight in them do it, and only when nobody is being passed.
+	defend_cool = maxf(0.0, defend_cool - dt)
+	if defend_clock > 0.0:
+		defend_clock -= dt
+		if not driver.straight:
+			defend_clock = 0.0
+		else:
+			want = line_pref + defend_dir * 1.0
+			if defend_clock <= 0.0:
+				defend_cool = 6.0
+	elif defend_cool <= 0.0 and aggression > 0.45 and blocker == null and pass_dir == 0.0 and driver.straight and kart.speed > 12.0:
+		var chaser = null
+		var cds := INF
+		for o in others:
+			if o["id"] == id:
+				continue
+			var bs := fposmod(track_s - float(o["s"]) + len_ * 0.5, len_) - len_ * 0.5   # metres the other kart is behind us
+			if bs > 1.0 and bs < 8.0 and absf(float(o["lat"]) - lateral) < 2.2 and float(o["speed"]) > kart.speed - 0.3 and bs < cds:
+				cds = bs
+				chaser = o
+		if chaser != null and not left_busy and not right_busy:
+			defend_dir = 1.0 if float(chaser["lat"]) > lateral else -1.0
+			defend_clock = 1.4
 	# Do not squeeze into a kart alongside.
 	if left_busy and not right_busy:
 		want = maxf(want, line_pref + 0.5)
@@ -277,5 +308,11 @@ func _racecraft(dt: float, others: Array) -> void:
 	want = clampf(want, -room - line_lat, room - line_lat)
 	offset_now = move_toward(offset_now, want, 1.3 * dt)
 	driver.lat_offset = offset_now
-	driver.speed_scale = skill * (0.94 if mistake_clock > 0.0 else 1.0)
+	form_phase += dt * 0.11
+	form = 0.012 * (sin(form_phase * 1.0 + float(id.hash() % 97)) * 0.7 + sin(form_phase * 2.3 + float(id.hash() % 31)) * 0.3)
+	var want_catch := 1.0
+	if laps_done >= 0 and absf(player_gap) < 600.0:
+		want_catch = 1.0 + clampf((player_gap - 40.0) / 400.0, 0.0, 1.0) * 0.02 - clampf((-player_gap - 40.0) / 400.0, 0.0, 1.0) * 0.02   # player far ahead: a little quicker; far behind: a little slower
+	catchup = move_toward(catchup, want_catch, 0.02 * dt)
+	driver.speed_scale = skill * (1.0 + form) * catchup * (0.94 if mistake_clock > 0.0 else 1.0)
 	driver.speed_cap = cap

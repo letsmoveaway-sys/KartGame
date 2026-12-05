@@ -19,6 +19,7 @@ const GameSettings := preload("res://scripts/game_settings.gd")   # saved player
 const GameMenu := preload("res://scripts/game_menu.gd")           # main menu and pause menu
 const TrackMap := preload("res://scripts/track_map.gd")           # HUD track map (draws every kart, ready for AI and ghost)   # surface textures, kerbs, run-off, HDRI sky, tree lines
 const DriverHud := preload("res://scripts/driver_hud.gd")           # speed, lap times and the first-seconds hint
+const Replay := preload("res://scripts/replay.gd")                 # replay with TV-style cameras
 const WALL_OFFSET := DriveSession.WALL_OFFSET   # tyre wall distance from the track edge, m (collision uses the same)
 const WALL_HEIGHT := 0.7
 const GROUND_SIZE := 3000.0
@@ -1457,6 +1458,8 @@ func _build_gantry(half: float, at: Vector3, heading: float) -> void:
 
 
 func _start_lights_sequence() -> void:
+	if replay != null:
+		replay.clear()   # a new start is a new recording
 	lights_clock = 0.0
 	lights_out_at = 0.8 * 5.0 + randf_range(0.3, 1.2)
 
@@ -1942,7 +1945,7 @@ func _exit_tree() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if track.points.is_empty():
+	if track.points.is_empty() or (replay != null and replay.active):
 		return
 	if Input.is_action_just_pressed("switch_view"):
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
@@ -1962,6 +1965,8 @@ func _physics_process(delta: float) -> void:
 			session.field.replan()
 	if Input.is_action_just_pressed("next_track"):
 		session.next_track()
+		if replay != null:
+			replay.clear()
 		_build_track()
 		ai_vis.sync()
 		chase_ready = false
@@ -1970,13 +1975,19 @@ func _physics_process(delta: float) -> void:
 		_apply_arena()
 		chase_ready = false
 	session.step_input(delta)   # keyboard + gamepad/wheel (C1)
+	if replay != null:
+		replay.record()
 
 
 func _process(delta: float) -> void:
 	if track.points.is_empty():
 		return
+	var in_replay: bool = replay != null and replay.active
+	if in_replay:
+		replay.update(delta)   # writes the recorded states into the karts and aims the camera
 	_pose_kart(delta)
-	_update_camera(delta)
+	if not in_replay:
+		_update_camera(delta)
 	_update_start_lights(delta)
 	if engine_sound:
 		engine_sound.update(kart, "chase" if cam_mode == 0 else "onboard")
@@ -2006,6 +2017,7 @@ var results_ui: Control       # ResultsScreen: chequered flag and results
 var _auto_finish := false     # the AI is rolling the player's kart round after the flag
 var driver_hud: Control      # DriverHud: speed, lap times, controls hint
 var speed_vignette: ColorRect # edge darkening that grows with speed
+var replay: Control            # Replay: records the race and plays it back with cinematic cameras
 var track_map: Control        # TrackMap; other code adds AI / ghost markers with track_map.set_marker(...)
 
 
@@ -2051,8 +2063,15 @@ func _build_game_ui() -> void:
 	results_ui.game = self
 	results_ui.restart_pressed.connect(func(): menu_restart())
 	results_ui.menu_pressed.connect(func(): menu._on_main_menu())
+	results_ui.replay_pressed.connect(func(): if replay != null and replay.can_replay(): replay.begin("results"))
 	ml.add_child(results_ui)
 	add_child(ml)
+	var rl := CanvasLayer.new()   # above the HUD, below the menu (layer 20)
+	rl.layer = 4
+	replay = Replay.new()
+	replay.game = self
+	rl.add_child(replay)
+	add_child(rl)
 	ah_mini.visible = false   # the map replaces the old arcade-only minimap
 	menu = GameMenu.new()
 	menu.game = self
@@ -2086,7 +2105,7 @@ func _apply_saved_settings() -> void:
 
 
 func menu_apply_hud() -> void:
-	var in_menu: bool = menu != null and menu.visible
+	var in_menu: bool = (menu != null and menu.visible) or (replay != null and replay.active)   # the replay hides the HUD like a menu does
 	hud.visible = bool(GameSettings.values["telemetry"]) and not in_menu
 	track_map.visible = bool(GameSettings.values["map"]) and not in_menu
 	if driver_hud != null:
@@ -2097,6 +2116,8 @@ func menu_apply_hud() -> void:
 
 
 func menu_select_track(i: int) -> void:
+	if replay != null:
+		replay.clear()
 	if not session.load_track(i):
 		return
 	_build_track()
