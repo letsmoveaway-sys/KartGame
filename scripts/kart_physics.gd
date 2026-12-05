@@ -15,6 +15,7 @@ extends RefCounted
 const GRIP_SCALE := 1.5
 
 const UNCONFIRMED_VALUES := {
+	"wheelbase": "1.07 m and 1.41 m rear track are the Birel N-35 XR ST rental chassis figures; Club100 runs the N35X, which was assumed to match.",
 	"mass": "140 kg = Club100 Junior Lightweight driver class (70 kg driver incl. kit; Super-LW is 60 kg) + about 70 kg kart. Kart weight is the CIK minimum, not measured. Oli's class decides the real figure.",
 	"overall_ratio": "6.5 is 12/78 sprockets from a Rotax manual example. Club100 does not publish gearing (Rotax finals Junior MAX run 13/73-75, ratio 5.6-5.8). Ask the club or read it off the kart.",
 	"rev_limit": "14800 rpm from a sim site; the Rotax datasheets give no limiter figure.",
@@ -25,7 +26,7 @@ const UNCONFIRMED_VALUES := {
 
 # --- Chassis (placeholders) ---
 var mass := 140.0               # kart + junior driver, kg. CIK OK-Junior minimum, stand-in for Club100 (UNCONFIRMED)
-var wheelbase := 1.045          # m, Birel ART RY30-S19 (SOURCED)
+var wheelbase := 1.07           # m, Birel ART N-35 XR ST rental chassis table (Club100 uses the N35X; its own table was not found) (SOURCED, near)
 var rear_weight_share := 0.55   # fraction of weight on rear axle
 var yaw_gyration := 0.5         # radius of gyration, m (inertia = m * k^2)
 var steer_max := 0.38           # rad at the wheels
@@ -52,7 +53,8 @@ var clutch_engage_rpm := 4000.0 # centrifugal clutch starts to grab here (Rotax 
 var clutch_rpm := 7000.0        # full lock-up: below this wheel rpm the clutch slips and the engine revs ahead of the wheels (ESTIMATE)
 var rev_limit := 14800.0        # Rotax Junior MAX max rpm per kart-sim.com; forums put Max Evo limiters at 14,200-14,800. Never reached on Silverstone GP (about 11,500 flat out)
 var drivetrain_eff := 0.95
-var power_scale := 0.48         # multiplies engine torque. 1.0 = Rotax datasheet. Refit 2026-12-05 against the acceleration envelope of the onboard speed trace (best acceleration per speed band, 0.5 within about 0.3 m/s2 from 14 to 24 m/s, 25 m/s top speed); the rest is lost in the guessed torque shape, drivetrain and chassis drag
+var engine_derate := 0.87        # Club100 describes its Junior engine as "free revving 20hp"; the Rotax datasheet curve below is 23 hp (17 kW). 20/23 = 0.87 (SOURCED, loosely)
+var power_scale := 0.55         # multiplies engine torque. 1.0 = Rotax datasheet. Product power_scale x engine_derate = 0.48, refit 2026-12-05 against the acceleration envelope of the onboard speed trace (best acceleration per speed band, 0.5 within about 0.3 m/s2 from 14 to 24 m/s, 25 m/s top speed); the rest is lost in the guessed torque shape, drivetrain and chassis drag
 # (rpm, Nm) torque curve. Rotax datasheet, 125 Junior MAX Evo: 17 kW and 19 Nm at 8,500 rpm (those
 # points are real). The rest of the curve shape is a GUESS: the datasheet graph has not been read yet.
 var torque_curve: Array[Vector2] = [
@@ -75,7 +77,7 @@ var wt_tau := 0.06              # s, weight transfer is not instant (chassis pit
 # loaded outer wheel gains less than the unloaded inner wheel loses. ASSUMPTIONS (placeholders): track width, the
 # sensitivity, and that a rigid kart splits the transfer between axles in proportion to axle load. Set to false to compare.
 var lateral_transfer := true
-var track_width := 1.20         # m, rear track of a Club100 kart is about 1.2-1.4 (placeholder)
+var track_width := 1.41         # m, rear track, Birel ART N-35 XR ST table (front track 1.208) (SOURCED, near)
 var load_sensitivity := 0.25    # fractional grip loss per (load shift / wheel load)^2; 0 = no effect
 # Solid rear axle (Club100 karts have no differential): both rear wheels turn at the same speed, so in a corner the inner
 # wheel is dragged round faster than it wants to go and fights the turn (the kart pushes on). Weight shifts to the outer
@@ -217,7 +219,7 @@ func _drive_force(vx: float) -> float:
 	var grab := 1.0
 	if wheel_rpm < clutch_rpm:
 		grab = smoothstep(clutch_engage_rpm, clutch_engage_rpm + 600.0, rpm)
-	return throttle * power_scale * torque_at(rpm) * grab * overall_ratio * drivetrain_eff / wheel_radius
+	return throttle * power_scale * engine_derate * torque_at(rpm) * grab * overall_ratio * drivetrain_eff / wheel_radius
 
 
 func step(dt: float, surface_mu: float = 1.0) -> void:

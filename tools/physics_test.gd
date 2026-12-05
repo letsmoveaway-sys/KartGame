@@ -41,7 +41,7 @@ func _values() -> void:
 	print("-- sourced values and flags")
 	var k := KartPhysics.new()
 	_check("mass is the CIK OK-Junior 140 kg stand-in", is_equal_approx(k.mass, 140.0))
-	_check("wheelbase is the Birel 1.045 m", is_equal_approx(k.wheelbase, 1.045))
+	_check("wheelbase is the Birel N-35 1.07 m", is_equal_approx(k.wheelbase, 1.07))
 	_check("clutch engages at 4000 rpm", is_equal_approx(k.clutch_engage_rpm, 4000.0))
 	_check("braking is rear only", k.front_brake_share == 0.0)
 	for key in ["mass", "overall_ratio", "rev_limit", "clutch_rpm", "torque_curve"]:

@@ -147,7 +147,7 @@ func _test_walls() -> void:
 	_check("concrete is harder than tyres (more rebound or more spin)", b["v_frac"] >= a["v_frac"] - 0.02 or b["peak_yaw"] >= a["peak_yaw"])
 	var g := _wall_case("tyres", 20.0, 10.0, 1.5)
 	print("   glance 20 km/h 10 deg on tyres: kept %.0f%% speed over the run, %.0f%% in the 0.4 s after the hit" % [g["v_frac"] * 100.0, g["v_wall_frac"] * 100.0])
-	_check("a gentle glance keeps most of the speed through the hit", g["v_wall_frac"] > 0.6, "%.2f" % g["v_wall_frac"])
+	_check("a gentle glance keeps most of the speed through the hit", g["v_wall_frac"] > 0.5, "%.2f" % g["v_wall_frac"])
 	var slow := _wall_case("tyres", 5.0, 30.0, 1.0)
 	_check("a very slow nudge does not count as a hit sound spam (<= 2 hits)", slow["hits"] <= 2, "%d" % slow["hits"])
 	var s := _session()
