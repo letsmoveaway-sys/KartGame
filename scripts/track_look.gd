@@ -23,9 +23,9 @@ const STEP := 1.0                # resampling step of the surface meshes along t
 
 # Vertex colour: rgb = base tint, alpha = surface kind (the shader decodes round(alpha * 5)).
 const C_TARMAC := Color(0.105, 0.105, 0.11, 0.0)        # 0 tarmac
-const C_KERB_FLAT := Color(0.80, 0.80, 0.78, 0.2)       # 1 flat concrete kerb
-const C_KERB_RED := Color(0.70, 0.04, 0.04, 0.4)        # 2 raised apex kerb (with rumble ribs)
-const C_KERB_WHITE := Color(0.85, 0.85, 0.85, 0.4)
+const C_KERB_FLAT := Color(0.84, 0.84, 0.82, 0.2)       # 1 flat concrete kerb
+const C_KERB_RED := Color(0.72, 0.72, 0.70, 0.4)        # 2 raised apex kerb (with rumble ribs)
+const C_KERB_WHITE := Color(0.86, 0.86, 0.84, 0.4)
 const C_GRAVEL := Color(0.50, 0.28, 0.12, 0.6)          # 3 gravel (orange, as in the drone footage)
 const C_RUNOFF := Color(0.50, 0.09, 0.08, 0.8)          # 4 painted run-off
 
@@ -132,6 +132,11 @@ void fragment() {
 			rough = clamp(0.78 + 0.18 * wear_p - 0.15 * grain, 0.0, 1.0);
 		}
 		alb = base * detail;
+		if (kind < 0.5) {
+			// M1a: darker repair patches and oil stains scattered over the tarmac, as in the onboard footage
+			float pt = smoothstep(0.62, 0.74, vnoise(p * 0.35 + vec2(2.0, 8.0)) * 0.7 + vnoise(p * 1.3) * 0.3);
+			alb *= 1.0 - 0.38 * pt;
+		}
 		spec = 0.35;
 		if (kind < 0.5) {
 			// Rubbered-in racing line (UV2.x = line offset, UV2.y = intensity) and two tyre-mark streaks.
@@ -262,7 +267,11 @@ void fragment() {
 	float dist = length(VERTEX);
 	// Mown stripes (two greens, 12 m wide, diagonal), then real grass detail on top.
 	float band = step(0.5, fract((wpos.x + wpos.z * 0.35) / 12.0));
-	vec3 c = mix(vec3(0.12, 0.30, 0.08), vec3(0.15, 0.36, 0.10), band);
+	vec3 c = mix(vec3(0.085, 0.190, 0.050), vec3(0.100, 0.215, 0.058), band);
+	// M1a: patchy, slightly dry English grass: large soft patches of yellow-olive and darker lush clumps
+	float pa = vnoise(p * 0.09 + vec2(5.0, 1.0)) * 0.6 + vnoise(p * 0.45) * 0.4;
+	c = mix(c, vec3(0.20, 0.205, 0.075), smoothstep(0.52, 0.78, pa) * 0.55);
+	c *= 0.85 + 0.3 * vnoise(p * 0.22 + vec2(11.0, 3.0));
 	float detail = 1.0;
 	float rough = 1.0;
 	vec3 nm = vec3(0.0, 0.0, 1.0);
