@@ -104,6 +104,6 @@
  "other_layouts": {
   "Cadet Loop 375 m / 2 corners": "closed OSM cycle 893420087 + 893420088 + 893420095 + 893420097 = 361 m",
   "Full 1473 m": "13-way closed loop 1447 m, see claude/tracks/kart_three_sisters_research.md",
-  "Junior Circuit 685 m / 7 corners, Perimeter 1115 m, Valley 1130 m / 15 corners": "not built yet"
+  "Junior Circuit 685 m / 7 corners": "built, see data/osm/kart_three_sisters_junior.json (675 m, closes on shared OSM nodes)", "Perimeter 1115 m, Valley 1130 m / 15 corners": "not built"
  }
 }

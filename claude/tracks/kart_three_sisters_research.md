@@ -10,3 +10,10 @@
 
 ## Club 1069 m layout built (2026-12-05)
 See data/osm/kart_three_sisters_handlink.json: 10 OSM ways in order (087, 088 nodes 0-5, 099, 089, 104, 093, 090, 096, 097, 095) + LINK1 (25 m) and LINK2 (19 m); computed length **1081 m vs published 1069 m (+1.1%)**. Derived by registering the KartSim Club map (same frame as the Full map, Full-map fit 0.45 m) to OSM. The Junior (685 m) layout is not built; if the Club100 round uses it, say so and I will derive it from aerial + kartdirectory layout data.
+
+## Junior Circuit 685 m / 7 corners (built)
+`data/osm/kart_three_sisters_junior.json`: ordered OSM ways **Conrod Straight 090 (all) -> Long Circuit 096 (nodes 0-7) -> Esses 094 (nodes 8-15) -> Rogerson's Straight 089 -> 104 -> Lunar Bend 093 -> back to 090**. It closes on shared OSM nodes (096 node 7 = 094 node 8), no hand link needed. **675 m vs 685 published (-1.5 %).**
+- Evidence: KartDirectory publishes flat SVG maps of all four layouts in one shared frame (`/media/imported/kartdirectory/track-layouts/68..71/*.svg`, copies in `reference/kart_three_sisters/kd_*.svg`). The Club map registers to OSM at 2.3 m (same result as the KartSim fit); applying that transform to the Junior map puts its line on 089 (100 % of points within 5 m), 090 (89 %), 104 (81 %), the start of 096 and the tail of 094. `tools/register_osm_two_maps.py`, overlay `reference/kart_three_sisters/kd_junior_registered_to_osm.png`.
+- **The Junior loop is the west half of the Club loop: it does not use 087 Start/Finish, Paddock Bend, Joey Dunlop or 097.** (Cadet 361 m uses 087+088+097+095, the east side.)
+- Start/finish: every KD layout map draws its S/F tick on the Conrod Straight, 154 m along way 893420090 at 53.5073,-2.6340 (+-2 m). OSM calls way 087 "Start/Finish" (by the pits) which is only on the Cadet and Club loops. For Junior use the KD tick (medium confidence).
+- Direction: OSM oneway order, as above (same as Club/Full). Club100 2027 layout (Junior Circuit) is still unconfirmed: Club100 pages give no layout, no past results found.

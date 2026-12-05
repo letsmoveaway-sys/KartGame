@@ -1,0 +1,78 @@
+{
+ "description": "Three Sisters (Wigan) JUNIOR circuit, published 685 m / 7 corners (kartdirectory.racing). OSM ways in driving order (OSM way direction). The loop closes on shared OSM nodes, no hand-built links needed.",
+ "source_osm": "data/osm/kart_three_sisters.osm",
+ "ways_in_order": [
+  {
+   "way": 893420090,
+   "name": "Conrod Straight",
+   "node_index_slice": [
+    0,
+    9
+   ]
+  },
+  {
+   "way": 893420096,
+   "name": "Long Circuit (nodes 0..7 only; node 7 8303690499 is shared with Esses)",
+   "node_index_slice": [
+    0,
+    8
+   ]
+  },
+  {
+   "way": 893420094,
+   "name": "Esses (nodes 8..15 only)",
+   "node_index_slice": [
+    8,
+    16
+   ]
+  },
+  {
+   "way": 893420089,
+   "name": "Rogerson's Straight",
+   "node_index_slice": [
+    0,
+    2
+   ]
+  },
+  {
+   "way": 893420104,
+   "name": "Full Circuit",
+   "node_index_slice": [
+    0,
+    5
+   ]
+  },
+  {
+   "way": 893420093,
+   "name": "Lunar Bend",
+   "node_index_slice": [
+    0,
+    11
+   ]
+  }
+ ],
+ "closes_to": "first node of 893420090 (8303690492 = last node of 893420093)",
+ "junction_nodes": {
+  "893420090 -> 893420096": 8303690468,
+  "893420096 -> 893420094": 8303690499,
+  "893420094 -> 893420089": 8303690465,
+  "893420089 -> 893420104": 8303690466,
+  "893420104 -> 893420093": 8303690482,
+  "893420093 -> 893420090": 8303690492
+ },
+ "length_m_computed": 675,
+ "length_m_published": 685,
+ "start_finish": {
+  "source": "KartDirectory track map tick (all KD Three Sisters layouts show one S/F tick on the Conrod Straight)",
+  "way": 893420090,
+  "distance_along_way_m": 154,
+  "lon_lat": [
+   -2.6340839,
+   53.5073275
+  ],
+  "confidence": "medium: schematic map tick, 2 m fit; OSM names way 893420087 'Start/Finish' (car circuit, near the pits) which is NOT on the Junior loop"
+ },
+ "method": "KartDirectory SVG maps for Full/Club/Junior/Cadet share one 1432x967 frame. The Club map was registered to the OSM ways (residual 2.3 m, tools/register_osm_two_maps.py); the same transform applied to the Junior map shows the Junior black line follows Rogerson's 089, 104, Lunar Bend 093, Conrod 090, the first 92 m of Long Circuit 096 and the last 68 m of Esses 094 (shared node 8303690499).",
+ "accuracy": "OSM ways only (about 1-2 m); 1.5% shorter than the published length",
+ "direction": "OSM oneway tags: Conrod -> Long Circuit -> Esses tail -> Rogerson's -> Full Circuit(104) -> Lunar Bend -> Conrod. Consistent with the Club and Full direction in OSM; KD maps carry no arrows."
+}
