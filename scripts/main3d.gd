@@ -1860,8 +1860,8 @@ func _update_camera(delta: float, snap := false) -> void:
 		local = pov_eye
 		tilt = -0.10
 	elif cam_mode == 3:
-		local = Vector3(kart.wheelbase * kart.rear_weight_share - 0.12, 0.62, 0.0)
-		tilt = -0.07
+		local = Vector3(kart.wheelbase * kart.rear_weight_share - 0.05, 0.64, 0.0)
+		tilt = -0.25
 	var basis := Basis(Vector3.UP, -PI * 0.5) * Basis(Vector3.RIGHT, tilt)
 	cam.global_transform = kart_node.global_transform * Transform3D(basis, local)
 

@@ -22,13 +22,13 @@ const SHOTS := [
 	["straight_chase", 1250.0, 0, 22.0, null],
 	["overview", 700.0, -1, 0.0, Vector3(-60.0, 45.0, 40.0)],
 	# M1a reference set: driver-eye views at the distances matched to the onboard video (speeds from the real speed trace)
-	["ref_pov_020", 20.0, 2, 25.5, null],
-	["ref_pov_150", 150.0, 2, 17.4, null],
-	["ref_pov_330", 330.0, 2, 18.8, null],
-	["ref_pov_520", 520.0, 2, 23.2, null],
-	["ref_pov_760", 760.0, 2, 20.9, null],
-	["ref_pov_1000", 1000.0, 2, 21.8, null],
-	["ref_pov_1250", 1250.0, 2, 17.2, null],
+	["ref_pov_020", 20.0, 3, 25.5, null],
+	["ref_pov_150", 150.0, 3, 17.4, null],
+	["ref_pov_330", 330.0, 3, 18.8, null],
+	["ref_pov_520", 520.0, 3, 23.2, null],
+	["ref_pov_760", 760.0, 3, 20.9, null],
+	["ref_pov_1000", 1000.0, 3, 21.8, null],
+	["ref_pov_1250", 1250.0, 3, 17.2, null],
 ]
 var node: Node
 var frames := 0
