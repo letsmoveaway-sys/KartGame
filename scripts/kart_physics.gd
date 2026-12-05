@@ -6,12 +6,22 @@ extends RefCounted
 ## Conventions (Godot 2D, y down): heading = angle of forward vector,
 ## right = forward rotated +90 degrees. Positive steer / yaw turns the kart right.
 ##
-## ALL NUMBERS BELOW ARE PLACEHOLDERS until checked against Club100 rules,
-## BirelART and Rotax Junior Max data (see build-plan.md "Open decisions").
+## Values marked SOURCED come from published Rotax / Birel / CIK-FIA figures; ESTIMATE means no source found; TUNED means
+## set by feel or against the Club100 onboard video. UNCONFIRMED_VALUES lists the ones that still need the real Club100 figure.
+## Research notes: claude/physics-values.md.
+
+const UNCONFIRMED_VALUES := {
+	"mass": "140 kg is the CIK OK-Junior minimum (kart + driver), used as a stand-in. Club100 Junior minimum weight not found.",
+	"overall_ratio": "6.5 is 12/78 sprockets from a Rotax manual example. Club100 sprockets not found.",
+	"rev_limit": "14000 rpm is a guess. Junior Max limiter not found in the datasheets.",
+	"clutch_rpm": "7000 rpm full lock-up is a guess. Only the 4000 rpm engagement is published.",
+	"torque_curve": "Only the 19 Nm / 17 kW peak at 8500 rpm is published; the shape is a guess.",
+	"rear_weight_share": "0.55 is typical, not measured.",
+}
 
 # --- Chassis (placeholders) ---
-var mass := 145.0               # kart + junior driver, kg
-var wheelbase := 1.04           # m
+var mass := 140.0               # kart + junior driver, kg. CIK OK-Junior minimum, stand-in for Club100 (UNCONFIRMED)
+var wheelbase := 1.045          # m, Birel ART RY30-S19 (SOURCED)
 var rear_weight_share := 0.55   # fraction of weight on rear axle
 var yaw_gyration := 0.5         # radius of gyration, m (inertia = m * k^2)
 var steer_max := 0.38           # rad at the wheels
@@ -34,22 +44,23 @@ var steer_flick_speed_k := 2.0
 # --- Drivetrain: Junior Max, direct drive, centrifugal clutch (placeholders) ---
 var wheel_radius := 0.14        # m
 var overall_ratio := 6.5        # engine rev per wheel rev; 12/78 sprockets (Rotax manual example, Club100 gearing unknown)
-var clutch_rpm := 7000.0        # engine revs freely to here while the clutch slips (placeholder)
+var clutch_engage_rpm := 4000.0 # centrifugal clutch starts to grab here (Rotax regs: 4000 rpm maximum) (SOURCED)
+var clutch_rpm := 7000.0        # full lock-up: below this wheel rpm the clutch slips and the engine revs ahead of the wheels (ESTIMATE)
 var rev_limit := 14000.0
 var drivetrain_eff := 0.95
-var power_scale := 0.43         # multiplies engine torque. 1.0 = Rotax datasheet; 0.43 matches the Club100 onboard video (about 1.1-1.6 m/s2 at 40-50 mph, 93 km/h flat out)
+var power_scale := 0.48         # multiplies engine torque. 1.0 = Rotax datasheet. Refit 2026-12-05 against the acceleration envelope of the onboard speed trace (best acceleration per speed band, 0.5 within about 0.3 m/s2 from 14 to 24 m/s, 25 m/s top speed); the rest is lost in the guessed torque shape, drivetrain and chassis drag
 # (rpm, Nm) torque curve. Rotax datasheet, 125 Junior MAX Evo: 17 kW and 19 Nm at 8,500 rpm (those
 # points are real). The rest of the curve shape is a GUESS: the datasheet graph has not been read yet.
 var torque_curve: Array[Vector2] = [
-	Vector2(5500, 12.0), Vector2(7000, 17.0), Vector2(8500, 19.0),
+	Vector2(4000, 9.0), Vector2(5500, 12.0), Vector2(7000, 17.0), Vector2(8500, 19.0),
 	Vector2(10000, 15.3), Vector2(12000, 10.3), Vector2(14000, 6.1), Vector2(14800, 3.0),
 ]
-# Braking is calibrated to the Club100 onboard video (hard braking zones lose about 40 km/h per second, roughly
-# 1 g), NOT to Club100 hardware: the real kart brakes on the rear axle only, but with the placeholder tyre grip below a
-# rear-only brake tops out near 0.6 g. So part of the force goes to the front axle. Total pedal force and the front
-# share are the two knobs. 0 share = rear only (the old behaviour; set brake_force_max back to 900).
-var brake_force_max := 1450.0   # N at full pedal, split between the axles; tyre grip is what actually limits it
-var front_brake_share := 0.40   # fraction of the brake force on the front axle
+# Braking: rear axle only, as on direct-drive karts (CIK-FIA Art. 4.12.1, Birel RY30 DD) (SOURCED). The pedal force is
+# set high enough that rear tyre grip is what limits braking, and the video shows hard braking zones losing about 40 km/h per
+# second (about 1 g), so the rear tyre grip is what has to be right. front_brake_share is kept as a knob (0 = real kart); the
+# old 0.40 was a workaround for low tyre grip.
+var brake_force_max := 1450.0   # N at full pedal, all on the rear axle; tyre grip is what actually limits it
+var front_brake_share := 0.0    # fraction of the brake force on the front axle (real Club100 kart: 0)
 
 # --- Weight transfer (longitudinal) ---
 var weight_transfer := true
@@ -65,7 +76,7 @@ var load_sensitivity := 0.25    # fractional grip loss per (load shift / wheel l
 var brake_assist := true        # keyboard assist: brake force backs off as the rear tyres use grip for cornering
 
 # --- Resistance ---
-var cda := 0.45                 # drag area, m^2 (placeholder)
+var cda := 0.50                 # drag area, m^2 (ESTIMATE; 0.45 -> 0.50 with the power refit so flat out is about 95 km/h, video 93)
 var air_density := 1.2
 var rolling_resistance := 0.015
 
@@ -84,21 +95,24 @@ func _init() -> void:
 ## lively: most rotation on lift-off and braking; hardest to hold at pace with a keyboard.
 ## Front tyres are narrower than the rear (about 4.5 in vs 7.1 in), so they get less stiffness and grip.
 func apply_preset(preset: String) -> void:
+	# Rear-only braking at about 1 g needs rear grip near 1.8 (a rear-only brake can only use the rear axle's load); the
+	# front tyres keep the same grip ratio to the rear as before (about 0.83-0.92). TUNED, no published KE1 figure.
+	rear_tyre.mu = 1.8
 	match preset:
 		"forgiving":
 			cg_height = 0.09
 			front_tyre.B = 9.0
-			front_tyre.mu = 1.0
+			front_tyre.mu = 1.5
 			steer_rate_speed_k = 6.0
 		"balanced":
 			cg_height = 0.13
 			front_tyre.B = 10.5
-			front_tyre.mu = 1.05
+			front_tyre.mu = 1.57
 			steer_rate_speed_k = 8.0
 		"lively":
-			cg_height = 0.18
+			cg_height = 0.13
 			front_tyre.B = 12.0
-			front_tyre.mu = 1.1
+			front_tyre.mu = 1.65
 			steer_rate_speed_k = 12.0
 		_:
 			return
@@ -160,10 +174,20 @@ func torque_at(r: float) -> float:
 
 func _drive_force(vx: float) -> float:
 	var wheel_rpm := absf(vx) / wheel_radius * overall_ratio * 60.0 / TAU
-	rpm = maxf(wheel_rpm, clutch_rpm if throttle > 0.02 else 3000.0)
+	if throttle <= 0.02:
+		rpm = maxf(wheel_rpm, 3000.0)
+		return 0.0
+	# Centrifugal clutch: while the wheels are slower than lock-up the engine revs ahead of them, to a speed set by the
+	# throttle (full throttle revs it to clutch_rpm, a feather stays near the grab point), and the clutch only carries
+	# torque once the engine is above the engagement speed, ramping up over the next 600 rpm.
+	var slip_rpm := lerpf(clutch_engage_rpm, clutch_rpm, clampf(throttle, 0.0, 1.0))
+	rpm = maxf(wheel_rpm, slip_rpm)
 	if rpm > rev_limit:
 		return 0.0
-	return throttle * power_scale * torque_at(rpm) * overall_ratio * drivetrain_eff / wheel_radius
+	var grab := 1.0
+	if wheel_rpm < clutch_rpm:
+		grab = smoothstep(clutch_engage_rpm, clutch_engage_rpm + 600.0, rpm)
+	return throttle * power_scale * torque_at(rpm) * grab * overall_ratio * drivetrain_eff / wheel_radius
 
 
 func step(dt: float, surface_mu: float = 1.0) -> void:

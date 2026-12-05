@@ -42,7 +42,7 @@ func _initialize() -> void:
 
 func _part_a() -> void:
 	print("-- A. presets and arcade handling (physics only)")
-	var docs := {"forgiving": [0.09, 9.0, 1.0, 6.0], "balanced": [0.13, 10.5, 1.05, 8.0], "lively": [0.18, 12.0, 1.1, 12.0]}
+	var docs := {"forgiving": [0.09, 9.0, 1.5, 6.0], "balanced": [0.13, 10.5, 1.57, 8.0], "lively": [0.13, 12.0, 1.65, 12.0]}
 	for p in docs:
 		var k := KartPhysics.new()
 		k.apply_preset(p)

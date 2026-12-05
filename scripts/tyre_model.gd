@@ -4,7 +4,7 @@ extends RefCounted
 ## sensitivity, temperature, wear, marbles. The kart only calls forces().
 ## All grip numbers are PLACEHOLDERS: no Dunlop KE1 data has been found yet.
 
-var mu := 1.2     # peak friction coefficient (placeholder)
+var mu := 1.8     # peak friction coefficient (TUNED: the kart sets it per preset; no published Dunlop KE1 figure)
 var B := 14.0     # stiffness factor; peak slip is about 8-9 degrees
 var C := 1.4      # shape factor; gives about 20% drop-off past the peak
 # Stability assist (like ABS + traction control): cornering force is kept first, and

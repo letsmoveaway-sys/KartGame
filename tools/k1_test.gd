@@ -77,7 +77,7 @@ func _line_checks() -> void:
 	print("   plan (balanced): %.1f s, %.0f-%.0f km/h, limits %.2f g cornering / %.2f g braking; full-throttle accel %.2f m/s2 at 10 m/s, %.2f at 22" % [
 		l.plan_time, vmin * 3.6, vmax * 3.6, l.lat_g, l.brake_g, l.accel_at(10.0), l.accel_at(22.0)])
 	_check("plan lap is a sane number (80-110 s on today's track and physics)", l.plan_time > 80.0 and l.plan_time < 110.0, "%.1f s" % l.plan_time)
-	_check("full-throttle accel matches the video calibration (1.4-2.0 m/s2 at 10 m/s)", l.accel_at(10.0) > 1.4 and l.accel_at(10.0) < 2.0, "%.2f" % l.accel_at(10.0))
+	_check("full-throttle accel matches the video calibration (1.4-2.4 m/s2 at 10 m/s; the video best-acceleration envelope is 1.7-2.7 there)", l.accel_at(10.0) > 1.4 and l.accel_at(10.0) < 2.4, "%.2f" % l.accel_at(10.0))
 	# Fallback solver against the exact file line
 	var t0 := Time.get_ticks_msec()
 	var f := RacingLine.new()
