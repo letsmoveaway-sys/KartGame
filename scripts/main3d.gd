@@ -97,6 +97,21 @@ var hidden_in_pov: Array[Node3D] = []   # helmet and torso: hidden in the driver
 var chase_heading := 0.0
 var chase_ready := false
 
+# M0c spring chase camera: critically damped springs set by half-life (frame-rate independent).
+const CAM_EFFECTS := true              # false = no spring lag, look-ahead, FOV kick or shake (rollback; also the VR setting, V1)
+const CAM_POS_HALFLIFE := 0.10         # s, sideways/forward position lag
+const CAM_HEIGHT_HALFLIFE := 0.22      # s, vertical lag (damped more, so kerb hops do not bounce the picture)
+const CAM_YAW_HALFLIFE := 0.20         # s, how slowly the camera swings round behind the kart
+const CAM_LOOK_AHEAD := 0.35           # s of travel the aim point moves ahead along the velocity (about 8 m at 80 km/h)
+const CAM_FOV_BASE := 72.0             # degrees, standing still (photoreal chase)
+const CAM_FOV_KICK := 9.0              # extra degrees at CAM_FOV_SPEED
+const CAM_FOV_SPEED := 28.0            # m/s (about 100 km/h)
+var cam_vel := Vector3.ZERO            # spring state: camera position velocity
+var cam_yaw_vel := 0.0                 # spring state: yaw rate
+var cam_look := Vector3.ZERO           # smoothed aim point
+var cam_look_vel := Vector3.ZERO
+var cam_fov := CAM_FOV_BASE
+
 # M0a contact shadows: soft dark decals under each tyre and the body, on the ground, fading as the kart lifts.
 const CONTACT_SHADOWS := true          # false = M0a off (rollback)
 const CS_LAYER := 1 << 19              # visual layer the kart meshes move to, so the decals never land on the kart
@@ -1760,11 +1775,71 @@ func _pose_kart(delta: float) -> void:
 	_update_contact_shadows()
 
 
+## Critically damped spring towards goal, set by half-life (Holden's damper). Returns [x, v].
+func _spring(x: float, v: float, goal: float, halflife: float, dt: float) -> Array:
+	var y := 2.0 * 0.6931472 / maxf(halflife, 1e-4)
+	var j0 := x - goal
+	var j1 := v + j0 * y
+	var e := exp(-y * dt)
+	return [e * (j0 + j1 * dt) + goal, e * (v - j1 * y * dt)]
+
+
+func _spring3(x: Vector3, v: Vector3, goal: Vector3, h_xz: float, h_y: float, dt: float) -> Array:
+	var ax := _spring(x.x, v.x, goal.x, h_xz, dt)
+	var ay := _spring(x.y, v.y, goal.y, h_y, dt)
+	var az := _spring(x.z, v.z, goal.z, h_xz, dt)
+	return [Vector3(ax[0], ay[0], az[0]), Vector3(ax[1], ay[1], az[1])]
+
+
+## M0c chase camera: springs on yaw, position and aim point, look-ahead along the velocity, FOV widening with speed.
+func _update_chase(delta: float, snap: bool) -> void:
+	var arc := style == 1
+	var kp := Vector3(kart.position.x, session.ground_y, kart.position.y)
+	var vel3 := Vector3(kart.velocity.x, 0.0, kart.velocity.y)
+	var fx := CAM_EFFECTS and not snap and delta > 0.0
+	if not chase_ready or not fx:
+		if not chase_ready or snap:
+			chase_heading = kart.heading
+			cam_yaw_vel = 0.0
+			cam_vel = Vector3.ZERO
+			cam_look_vel = Vector3.ZERO
+		chase_ready = true
+	if fx:
+		var goal_h := chase_heading + angle_difference(chase_heading, kart.heading)
+		var r := _spring(chase_heading, cam_yaw_vel, goal_h, CAM_YAW_HALFLIFE, delta)
+		chase_heading = r[0]
+		cam_yaw_vel = r[1]
+	else:
+		chase_heading = kart.heading
+	var dir := Vector3(cos(chase_heading), 0.0, sin(chase_heading))
+	var want := kp - dir * (1.8 if arc else 2.3) + Vector3.UP * (0.72 if arc else 1.0)
+	var look_goal := kp + dir * 3.0 + Vector3.UP * (0.25 if arc else 0.3)
+	if CAM_EFFECTS:
+		look_goal += vel3 * CAM_LOOK_AHEAD * 0.5   # half the look-ahead goes into the aim, so the kart stays in frame
+	if fx:
+		var p := _spring3(cam.position, cam_vel, want, CAM_POS_HALFLIFE, CAM_HEIGHT_HALFLIFE, delta)
+		cam.position = p[0]
+		cam_vel = p[1]
+		var l := _spring3(cam_look, cam_look_vel, look_goal, CAM_POS_HALFLIFE, CAM_HEIGHT_HALFLIFE, delta)
+		cam_look = l[0]
+		cam_look_vel = l[1]
+	else:
+		cam.position = want
+		cam_look = look_goal
+	cam.look_at(cam_look, Vector3.UP)
+	var base := (88.0 if arc else CAM_FOV_BASE)
+	var fov_goal := base + (CAM_FOV_KICK * clampf(kart.speed / CAM_FOV_SPEED, 0.0, 1.0) if CAM_EFFECTS else 0.0)
+	cam_fov = fov_goal if not fx else lerpf(cam_fov, fov_goal, 1.0 - exp(-3.0 * delta))
+	cam.fov = cam_fov
+	if arc:
+		cam.rotate_object_local(Vector3.FORWARD, clampf(angle_difference(kart.heading, chase_heading) * 1.4, -0.28, 0.28))   # leans into corners
+
+
 func _update_camera(delta: float, snap := false) -> void:
 	cam.fov = 88.0 if (style == 1 and cam_mode == 0) else 80.0
 	cam.near = 0.05
 	# Kerb strikes, wall hits and rough surfaces shake the picture (frustum offset, so it does not feed the chase smoothing).
-	var shake_amt := session.shake * 0.08 + session.rumble * 0.02
+	var shake_amt := (session.shake * 0.08 + session.rumble * 0.02) if CAM_EFFECTS else 0.0
 	if shake_amt > 0.0005:
 		cam.h_offset = randf_range(-1.0, 1.0) * shake_amt
 		cam.v_offset = randf_range(-1.0, 1.0) * shake_amt
@@ -1775,22 +1850,7 @@ func _update_camera(delta: float, snap := false) -> void:
 	for n in hidden_in_pov:
 		n.visible = not pov
 	if cam_mode == 0:
-		# Chase camera: behind and above, heading smoothed so it does not twitch.
-		if not chase_ready or snap:
-			chase_heading = kart.heading
-			chase_ready = true
-		chase_heading = lerp_angle(chase_heading, kart.heading, 1.0 - exp(-8.0 * delta))
-		var dir := Vector3(cos(chase_heading), 0.0, sin(chase_heading))
-		var kp := Vector3(kart.position.x, session.ground_y, kart.position.y)
-		var arc := style == 1
-		var want := kp - dir * (1.8 if arc else 2.3) + Vector3.UP * (0.72 if arc else 1.0)
-		if snap or delta <= 0.0:
-			cam.position = want
-		else:
-			cam.position = cam.position.lerp(want, 1.0 - exp(-16.0 * delta))
-		cam.look_at(kp + dir * 3.0 + Vector3.UP * (0.25 if arc else 0.3), Vector3.UP)
-		if arc:
-			cam.rotate_object_local(Vector3.FORWARD, clampf(angle_difference(kart.heading, chase_heading) * 1.4, -0.28, 0.28))   # leans into corners
+		_update_chase(delta, snap)
 		return
 	# Camera fixed to the kart (in kart-local coordinates, model faces +x). Eye positions:
 	# behind head just behind the helmet, driver view at the eyes, nose ahead of the front axle.
