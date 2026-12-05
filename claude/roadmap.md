@@ -63,6 +63,7 @@ Import with the skill in .claude/skills/import-kart-track:
 - [x] Warden Law first cut (2026-12-05, Sonnet): OSM trace 1098 m vs 1200 real, start/finish and 8 m width are guesses, flat (no LiDAR yet). Notes: claude/tracks/warden_law.md. Test: run_tracks.bat (tools/tracks_test.gd, every real track); screenshots: tools/track_shots.gd (KG_TRACK=index)
 - [x] Whilton Mill International first cut (2026-12-05): layout matched to KartSim 2024 map, OSM 1049 m vs 1190 real, 2018 LiDAR (range 6.2 m), AI lap 60.3 s; direction, start/finish and 8 m width are guesses. claude/tracks/whilton_mill.md
 - [ ] Glan y Gors, Rowrah, PFI, Three Sisters (OSM thin or missing, need hand tracing)
+- [ ] Added by Dan 2026-12-05, after the six: Daytona Tamworth (outdoor? check), then indoor TeamSport Sheffield, Leeds, Nottingham (no OSM/LiDAR: published layout maps or video, build an indoor building around the track; flat floor)
 - Cloud sandbox cannot reach OSM, LiDAR or council sites: data fetches run on Dan's PC through remote control (tools/fetch_osm.py, tools/fetch_lidar.py)
 
 ## Known issues
