@@ -5,7 +5,7 @@ extends Control
 
 var rows: Array = []
 var arcade := false
-var laps_total := 0
+var laps_total := 0              # 0 = free practice
 
 
 func _ready() -> void:
@@ -43,7 +43,7 @@ func _draw() -> void:
 	var accent := Color(1.0, 0.82, 0.12) if arcade else Color(1, 1, 1)
 	draw_string(font, Vector2(12, 46), "P%d" % int(me["pos"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 44, accent)
 	draw_string(font, Vector2(92, 46), "/ %d" % n, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.7))
-	draw_string(font, Vector2(w - 84, 30), "LAP %d" % int(me["lap"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.9))
+	draw_string(font, Vector2(w - 104, 30), ("LAP %d/%d" % [mini(int(me["lap"]), laps_total), laps_total]) if laps_total > 0 else ("LAP %d" % int(me["lap"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.9))
 	var gap_txt := ""
 	if me_i > 0:
 		gap_txt = "-%.1fs %s" % [float(me["gap_ahead"]), rows[me_i - 1]["name"]]

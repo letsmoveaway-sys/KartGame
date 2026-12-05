@@ -203,6 +203,15 @@ func step(dt: float) -> void:
 	_snapshot()
 	for a in karts:
 		a.step(dt, snap)
+		var n := int(floor(a.progress / track.length))
+		if n > a.laps_done and not a.held:
+			var lt: float = session.race_clock - a.lap_start
+			if a.laps_done >= 0 and (a.best_lap < 0.0 or lt < a.best_lap):
+				a.best_lap = lt   # (the first crossing from the grid starts lap 1, it is not a lap)
+			a.lap_start = session.race_clock
+			a.laps_done = n
+			if session.race_laps > 0 and n >= session.race_laps and a.finish_time < 0.0:
+				a.finish_time = session.race_clock
 	_collide_all()
 
 

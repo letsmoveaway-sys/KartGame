@@ -315,6 +315,7 @@ func _screen_setup() -> void:
 		names.append(t["name"])
 	_selector("Track", names, game.session.track_index, "track")
 	var cfg: Dictionary = game.session.field_cfg
+	_selector("Race", ["Free practice", "3 laps", "5 laps", "8 laps", "10 laps"], game.session.RACE_LAP_CHOICES.find(game.session.race_laps), "race_laps")
 	_selector("Opponents", ["None", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"], int(cfg["count"]), "ai_count")
 	_selector("AI pace", ["Rookie", "Club", "Fast", "Pro"], int(cfg["level"]), "ai_level")
 	_selector("Start", ["Front", "Middle", "Back"], int(cfg["start"]), "ai_start")
@@ -334,6 +335,9 @@ func _apply(key: String, i: int) -> void:
 		"track":
 			game.menu_select_track(tracks[i]["index"])
 			Settings.values["track"] = tracks[i]["index"]
+		"race_laps":
+			Settings.values["race_laps"] = i
+			game.menu_set_race(i)
 		"ai_count", "ai_level", "ai_start":
 			var c: Dictionary = game.session.field_cfg
 			var nv := {"count": int(c["count"]), "level": int(c["level"]), "start": int(c["start"])}
@@ -505,6 +509,9 @@ func _update_side(key: String) -> void:
 			side_map.set_track(tr)
 			side_title.text = _track_name().to_upper()
 			side_text.text = "Lap length %.0f m   Width %.0f m\n%s\n\nMore Club 100 circuits are on the way." % [tr.length, tr.width, "Hilly: real elevation" if tr.has_elevation() else "Flat"]
+		"race_laps":
+			side_title.text = "RACE: " + ("FREE PRACTICE" if game.session.race_laps == 0 else "%d LAPS" % game.session.race_laps)
+			side_text.text = "Free practice never ends. A race ends with the chequered flag when you finish the last lap, and then the results screen shows the order, gaps and best laps.\n\nChanging this restarts the race."
 		"ai_count":
 			var n: int = int(game.session.field_cfg["count"])
 			side_title.text = "OPPONENTS: " + ("NONE" if n == 0 else str(n))

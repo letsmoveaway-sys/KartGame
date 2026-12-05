@@ -40,6 +40,10 @@ var mistake_clock := 0.0
 var mistake_dir := 0.0
 var stuck_clock := 0.0
 var offset_now := 0.0
+var laps_done := -1             # whole laps since the start line (-1 = still on the grid, behind it)
+var lap_start := 0.0             # race clock at the start of the current lap
+var best_lap := -1.0
+var finish_time := -1.0          # race clock when it took the chequered flag
 var near_gap := INF              # gap to the kart in front, m (for the HUD and tests)
 var _tick := 0
 var _prev_s := 0.0
@@ -72,6 +76,10 @@ func place(pos: Vector2, heading: float, s0: float, prog0: float) -> void:
 	stuck_clock = 0.0
 	offset_now = line_pref
 	near_gap = INF
+	laps_done = -1
+	lap_start = 0.0
+	best_lap = -1.0
+	finish_time = -1.0
 	driver.lat_offset = line_pref
 	driver.speed_scale = skill
 	_locate(true)

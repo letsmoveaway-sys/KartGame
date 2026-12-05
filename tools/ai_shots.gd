@@ -69,7 +69,34 @@ func _process(_d: float) -> bool:
 			node.cam_mode = 2
 		13:
 			_snap("ai_driver_view")
-			print("contacts: ", node.session.field.contacts, "  fps: ", Engine.get_frames_per_second())
+			node.cam_mode = 0
+			node.menu_set_race(1)
+			node.session.race_laps = 1
+			node.session.release_grid()
+			node.session.set_ai(true)
+		14:
+			var n := 0
+			while node.session.player_finish < 0.0 and n < 120 * 200:
+				node.session.step_input(1.0 / 120.0)
+				n += 1
+		15:
+			_snap("ai_flag")
+		16:
+			_snap("ai_flag2")
+		17, 18, 19, 20:
+			pass
+		21:
+			if node.results_ui.state != "panel":
+				step -= 1
+				return false
+
+			_snap("ai_results")
+			node.menu_closed()
+			m.open("pause")
+			m._goto("setup")
+		22:
+			_snap("ai_menu_setup2")
+			print("contacts: ", node.session.field.contacts, "  finish: ", node.session.player_finish)
 			quit()
 	step += 1
 	return false

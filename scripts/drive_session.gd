@@ -184,6 +184,13 @@ var field = null
 var field_cfg := {"count": 0, "level": 1, "start": 2}   # opponents 0..11, difficulty 0..3, start Front/Middle/Back
 var grid_hold := false           # true on the grid before the lights go out
 var grid_clock := 0.0
+# ---- Race length and finish. race_laps 0 = free practice (no finish). The race clock starts at the lights. ----
+const RACE_LAP_CHOICES := [0, 3, 5, 8, 10]
+var race_laps := 0
+var race_clock := 0.0
+var race_lap_count := 0          # laps this race (the first crossing from the grid does not count)
+var race_best := -1.0            # best lap of this race
+var player_finish := -1.0        # race clock when the player took the chequered flag, -1 = not yet
 var grid_start := false          # the player is still behind the line on the grid
 var arcade_handling := false     # the arcade style's handling is on (the opponents copy it)
 
@@ -255,6 +262,10 @@ func reset() -> void:
 	t60 = -1.0
 	t100 = -1.0
 	lap_time = 0.0
+	race_clock = 0.0
+	race_lap_count = 0
+	race_best = -1.0
+	player_finish = -1.0
 	prev_s = 0.0 if field == null or arena else fposmod(field.player_start()["s"], track.length)
 	wall_hits = 0
 	impact_flash = 0.0
@@ -403,6 +414,8 @@ func compute_input(raw: Dictionary, speed: float) -> Dictionary:
 
 ## Views call this once per physics tick instead of step(): reads keyboard and pad, shapes the input, steps.
 func step_input(delta: float) -> void:
+	if not grid_hold:
+		race_clock += delta
 	if field != null and not arena:
 		if grid_hold:
 			grid_clock += delta
@@ -474,6 +487,11 @@ func step(delta: float, steer: float, throttle: float, brake: float) -> void:
 		if best_lap < 0.0 or lap_time < best_lap:
 			best_lap = lap_time
 		laps += 1
+		race_lap_count += 1
+		if race_best < 0.0 or last_lap < race_best:
+			race_best = last_lap
+		if race_laps > 0 and race_lap_count >= race_laps and player_finish < 0.0:
+			player_finish = race_clock
 		lap_time = 0.0
 	prev_s = track_s
 
@@ -787,9 +805,9 @@ func hud_text(keys_line: String) -> String:
 	if marble_under > 0.1:
 		surf_tag += "   MARBLES"
 	surf_tag += "   tyres F %.0f R %.0f C, wear %.0f%%" % [kart.front_tyre.temp, kart.rear_tyre.temp, kart.rear_tyre.wear * 100.0]
-	return "%3.0f km/h   %5.0f rpm   slip F %4.1f  R %4.1f deg%s%s\nlap %d   %.3f   last %s   best %s\nhandling: %s   %s   %s\n0-60 %s   0-100 %s\ninput: %s   steer %+.2f (raw %+.2f)  thr %.2f  brk %.2f   assists %s\n%s" % [
+	return "%3.0f km/h   %5.0f rpm   slip F %4.1f  R %4.1f deg%s%s\nlap %s   %.3f   last %s   best %s\nhandling: %s   %s   %s\n0-60 %s   0-100 %s\ninput: %s   steer %+.2f (raw %+.2f)  thr %.2f  brk %.2f   assists %s\n%s" % [
 		kart.speed * 3.6, kart.rpm, rad_to_deg(kart.slip_front), rad_to_deg(kart.slip_rear),
-		surf_tag, ("   WALL %.0f km/h" % (last_impact * 3.6)) if impact_flash > 0.0 else "", laps + 1, lap_time, fmt.call(last_lap), fmt.call(best_lap),
+		surf_tag, ("   WALL %.0f km/h" % (last_impact * 3.6)) if impact_flash > 0.0 else "", ("%d/%d" % [mini(race_lap_count + 1, race_laps), race_laps]) if race_laps > 0 else str(laps + 1), lap_time, fmt.call(last_lap), fmt.call(best_lap),
 		kart.preset_name, "ARENA" if arena else "track", track.track_name.get_slice(" (", 0),
 		fmt.call(t60), fmt.call(t100),
 		input_device, in_steer, raw_steer, in_throttle, in_brake, "ON" if assists_on() else "OFF", keys_line]
@@ -831,3 +849,33 @@ static func setup_input() -> void:
 			var jb := InputEventJoypadButton.new()
 			jb.button_index = buttons[action]
 			InputMap.action_add_event(action, jb)
+
+
+## Everyone ranked for the results screen: finished karts by finish time, then the ones still racing by distance.
+## Each row: {pos, name, colour, player, finish (s, -1 = still racing), best (s, -1 = none), gap (s behind the winner, finished only), laps}.
+func results() -> Array:
+	var rows: Array = []
+	var L := track.length
+	var p_prog: float = (field.player_progress if field != null else float(race_lap_count) * L + track_s)
+	rows.append({"name": "YOU", "colour": Color(1.0, 0.18, 0.12), "player": true, "finish": player_finish,
+		"best": race_best, "progress": p_prog})
+	if field != null:
+		for a in field.karts:
+			rows.append({"name": a.display_name, "colour": a.colour, "player": false, "finish": a.finish_time,
+				"best": a.best_lap, "progress": a.progress})
+	rows.sort_custom(func(x, y):
+		var fx: float = x["finish"]
+		var fy: float = y["finish"]
+		if fx >= 0.0 and fy >= 0.0:
+			return fx < fy
+		if fx >= 0.0 or fy >= 0.0:
+			return fx >= 0.0
+		return x["progress"] > y["progress"])
+	var win := -1.0
+	for i in rows.size():
+		rows[i]["pos"] = i + 1
+		rows[i]["laps"] = clampi(int(floor(float(rows[i]["progress"]) / L)), 0, 999)
+		if i == 0:
+			win = rows[i]["finish"]
+		rows[i]["gap"] = (rows[i]["finish"] - win) if (rows[i]["finish"] >= 0.0 and win >= 0.0) else -1.0
+	return rows

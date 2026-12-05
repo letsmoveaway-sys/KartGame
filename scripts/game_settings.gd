@@ -26,6 +26,7 @@ static var values := {
 	"vsync": true,
 	"render_scale": 0,   # index into RENDER_SCALES
 	"telemetry": true,   # the developer text block at the top left
+	"race_laps": 1,      # index into DriveSession.RACE_LAP_CHOICES: 0 free practice, 1 = 3 laps, 2 = 5, 3 = 8, 4 = 10
 	"ai_count": 5,       # AI opponents on the grid, 0..11
 	"ai_level": 1,       # 0 Rookie, 1 Club, 2 Fast, 3 Pro
 	"ai_start": 2,       # where you start: 0 front, 1 middle, 2 back

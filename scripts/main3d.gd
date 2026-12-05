@@ -11,6 +11,7 @@ const EngineSound := preload("res://scripts/engine_sound.gd")   # I1: synthesise
 const AmbientSound := preload("res://scripts/ambient_sound.gd")   # wind, chain whine, clutch clunk
 const AIVisuals := preload("res://scripts/ai_visuals.gd")   # K2: the AI opponents in the 3D world
 const RaceHud := preload("res://scripts/race_hud.gd")
+const ResultsScreen := preload("res://scripts/results_screen.gd")
 const TyreSound := preload("res://scripts/tyre_sound.gd")       # I1b: tyre squeal, surfaces, kerbs, wall hits
 const Style := preload("res://scripts/style.gd")   # look and feel styles: photoreal (default) and arcade (F6)
 const TrackLook := preload("res://scripts/track_look.gd")
@@ -1929,6 +1930,7 @@ func _physics_process(delta: float) -> void:
 		cam_mode = (cam_mode + 1) % CAM_NAMES.size()
 		chase_ready = false
 	if Input.is_action_just_pressed("reset"):
+		_clear_finish()
 		session.reset()
 		_start_lights_sequence()
 	if Input.is_action_just_pressed("preset"):
@@ -1966,7 +1968,9 @@ func _process(delta: float) -> void:
 	if hud_acc >= 0.1:   # the debug text is rebuilt 10 times a second, not every frame
 		hud_acc = 0.0
 		if session.field != null:
+			race_hud.laps_total = session.race_laps
 			race_hud.set_rows(session.field.standings(), style == 1)
+		_check_finish()
 		hud.text = session.hud_text("C camera (%s)  F1 handling  F2 arena  F3 track  F4 2D view  R reset  M mute  F6 style  F7 quality" % CAM_NAMES[cam_mode]) + "\nstyle: %s   quality: %s" % [Style.NAMES[style], "light" if quality == 1 else "full"]
 		_update_arcade_hud(0.1)
 
@@ -1977,6 +1981,8 @@ func _process(delta: float) -> void:
 var menu                      # GameMenu
 var ai_vis: Node3D            # AIVisuals: the opponent karts
 var race_hud: Control         # RaceHud: standings
+var results_ui: Control       # ResultsScreen: chequered flag and results
+var _auto_finish := false     # the AI is rolling the player's kart round after the flag
 var track_map: Control        # TrackMap; other code adds AI / ghost markers with track_map.set_marker(...)
 
 
@@ -2003,6 +2009,11 @@ func _build_game_ui() -> void:
 	race_hud.offset_bottom = 340.0
 	race_hud.visible = false
 	ml.add_child(race_hud)
+	results_ui = ResultsScreen.new()
+	results_ui.game = self
+	results_ui.restart_pressed.connect(func(): menu_restart())
+	results_ui.menu_pressed.connect(func(): menu._on_main_menu())
+	ml.add_child(results_ui)
 	add_child(ml)
 	ah_mini.visible = false   # the map replaces the old arcade-only minimap
 	menu = GameMenu.new()
@@ -2011,6 +2022,7 @@ func _build_game_ui() -> void:
 	menu_apply_hud()
 	if fresh_launch:
 		var sv: Dictionary = GameSettings.values
+		session.race_laps = DriveSession.RACE_LAP_CHOICES[clampi(int(sv["race_laps"]), 0, DriveSession.RACE_LAP_CHOICES.size() - 1)]
 		if int(sv["ai_count"]) > 0:
 			menu_set_field(int(sv["ai_count"]), int(sv["ai_level"]), int(sv["ai_start"]))
 		GameSettings.launched = true
@@ -2040,6 +2052,8 @@ func menu_apply_hud() -> void:
 	hud.visible = bool(GameSettings.values["telemetry"]) and not in_menu
 	track_map.visible = bool(GameSettings.values["map"]) and not in_menu
 	race_hud.visible = session.field != null and not in_menu
+	if results_ui != null:
+		results_ui.modulate.a = 0.0 if in_menu else 1.0
 
 
 func menu_select_track(i: int) -> void:
@@ -2106,13 +2120,45 @@ func menu_set_mute(muted: bool) -> void:
 
 
 func menu_start_race() -> void:
+	_clear_finish()
 	session.reset()
 	_start_lights_sequence()
 
 
 func menu_restart() -> void:
+	_clear_finish()
 	session.reset()
 	_start_lights_sequence()
+
+
+## Race length from the menu: index into DriveSession.RACE_LAP_CHOICES. Restarts the race.
+func menu_set_race(i: int) -> void:
+	session.race_laps = DriveSession.RACE_LAP_CHOICES[clampi(i, 0, DriveSession.RACE_LAP_CHOICES.size() - 1)]
+	menu_restart()
+
+
+func _clear_finish() -> void:
+	if results_ui != null:
+		results_ui.hide_all()
+	if _auto_finish:
+		session.set_ai(false)
+		_auto_finish = false
+
+
+## Chequered flag: when the player finishes, the flag banner shows, the AI rolls the kart on, then the results appear.
+func _check_finish() -> void:
+	if results_ui == null or session.race_laps <= 0:
+		return
+	if session.player_finish >= 0.0 and results_ui.state == "hidden":
+		var pos := 1
+		for r in session.results():
+			if r["player"]:
+				pos = r["pos"]
+		results_ui.show_flag(pos, style == 1)
+		if not session.ai_enabled and not session.arena:
+			_auto_finish = session.set_ai(true)
+	if results_ui.state == "panel":
+		results_ui.refresh(session.results(), style == 1)
 
 
 ## Called when the menu closes and the race carries on.

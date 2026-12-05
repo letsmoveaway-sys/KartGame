@@ -165,6 +165,55 @@ func _initialize() -> void:
 	_check("the fast kart gets past the slow one without contact", passed, "contacts %d" % f3.contacts)
 	_check("it moved to a different line to do it", side_seen > 0.8, "max sideways %.2f m" % side_seen)
 
+	print("-- race length, finish and results")
+	var s5 := _session(3, 3, 1)
+	s5.race_laps = 2
+	s5.reset()
+	s5.release_grid()
+	s5.set_ai(true)
+	var limit := int(400.0 / DT)
+	var n := 0
+	while s5.player_finish < 0.0 and n < limit:
+		s5.step_input(DT)
+		n += 1
+	_check("the player takes the flag after 2 laps", s5.player_finish > 150.0 and s5.player_finish < 330.0, "%.1f s" % s5.player_finish)
+	_check("lap counter says 2 laps", s5.race_lap_count == 2, str(s5.race_lap_count))
+	for i in int(25.0 / DT):
+		s5.step_input(DT)
+	var rows: Array = s5.results()
+	for r in rows:
+		print("   P%d %-8s finish %s  best %s  gap %.2f  laps %d" % [r["pos"], r["name"], r["finish"], r["best"], r["gap"], r["laps"]])
+	_check("results list 4 drivers", rows.size() == 4)
+	var fin_sorted := true
+	var finished := 0
+	for i in rows.size():
+		if rows[i]["finish"] >= 0.0:
+			finished += 1
+			if i > 0 and rows[i - 1]["finish"] > rows[i]["finish"]:
+				fin_sorted = false
+	_check("finishers are in finishing order", fin_sorted)
+	_check("everyone had finished 25 s after the winner", finished == 4, "%d of 4" % finished)
+	_check("the winner's gap is 0 and the others are behind", rows[0]["gap"] == 0.0 and rows[1]["gap"] > 0.0)
+	var best_ok := true
+	for r in rows:
+		if r["best"] < 60.0 or r["best"] > 200.0:
+			best_ok = false
+	_check("best laps are sensible (60-200 s)", best_ok)
+	var s6 := _session(0, 1, 0)
+	s6.race_laps = 1
+	s6.reset()
+	s6.set_ai(true)
+	n = 0
+	while s6.player_finish < 0.0 and n < limit:
+		s6.step_input(DT)
+		n += 1
+	_check("solo 1 lap race finishes and has one result row", s6.player_finish > 80.0 and s6.results().size() == 1, "%.1f s" % s6.player_finish)
+	var s7 := _session(2, 1, 1)
+	s7.reset()
+	for i in 600:
+		s7.step_input(DT)
+	_check("free practice never finishes", s7.player_finish < 0.0 and s7.race_laps == 0)
+
 	print("-- settings and menu helpers")
 	var s4 := _session(11, 0, 0)
 	_check("11 opponents (a full Club 100 grid of 12)", s4.field != null and s4.field.karts.size() == 11 and s4.field.standings().size() == 12)
