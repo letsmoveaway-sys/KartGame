@@ -56,6 +56,7 @@ AI balanced flying lap: 84.4 s -> 75.2 s against the video's 72.0 s (+3.2 s). Li
   - AI hook: `var v := KartVoice.new(); add_child(v)` then each frame `v.update(kart_physics, world_pos, world_vel, cam_pos, cam_vel)`
 - [ ] Sound: tune by ear with Dan (squeal, kerb, wind levels are guesses; no tyre reference recording), wheelspin/lockup squeal (Dan listens, Sonnet adjusts)
 - [ ] GPS ghost and coaching
+- [ ] Season mode (Dan, 2026-12-05, after all tracks are done, do not start before): follow the Club 100 North 2027 calendar; each race weekend runs practice, qualifying, pre-final and final, with Club 100 points and standings across rounds (needs the calendar dates/venues, Club 100 points scheme, grid from qualifying, results screen per session; Oli is Junior). Opus for design, Sonnet to build
 - [ ] Optional arcade look and VR
 
 ## Tracks
