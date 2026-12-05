@@ -1,0 +1,62 @@
+# Loaded with preload() (no class_name: new global classes need an editor import to register).
+extends RefCounted
+## Player settings that the menu changes, saved to user://settings.cfg so they survive a restart.
+## Everything here is a plain value; main3d.gd applies them (see _apply_saved_settings).
+
+const PATH := "user://settings.cfg"
+const RENDER_SCALES := [1.0, 0.85, 0.7]
+
+# True once the main menu has been shown in this run. Switching to the 2D view (F4) and back reloads the 3D scene,
+# and that must not bring the main menu back.
+static var launched := false
+static var no_save := false   # tests set this so they never overwrite a real settings file
+
+static var values := {
+	"track": 0,          # index into DriveSession.TRACK_PATHS
+	"preset": "balanced",
+	"style": 0,          # 0 photoreal, 1 arcade
+	"quality": 0,        # 0 full, 1 lighter
+	"camera": 0,         # index into main3d CAM_NAMES
+	"volume": 8,         # 0..10 steps of master volume
+	"muted": false,
+	"fullscreen": false,
+	"vsync": true,
+	"render_scale": 0,   # index into RENDER_SCALES
+	"telemetry": true,   # the developer text block at the top left
+	"map": true,         # the track map in the HUD
+}
+
+
+static func load_file() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(PATH) != OK:
+		return
+	for k in values:
+		if cf.has_section_key("settings", k):
+			var v = cf.get_value("settings", k)
+			if typeof(v) == typeof(values[k]):
+				values[k] = v
+
+
+static func save_file() -> void:
+	if no_save:
+		return
+	var cf := ConfigFile.new()
+	for k in values:
+		cf.set_value("settings", k, values[k])
+	cf.save(PATH)
+
+
+## Applies the settings that belong to the engine and window rather than to the game (volume, window, render scale).
+static func apply_system(tree: SceneTree) -> void:
+	var vol := float(values["volume"]) / 10.0
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(vol, 0.0001)))
+	AudioServer.set_bus_mute(0, bool(values["muted"]) or vol <= 0.0)
+	if DisplayServer.get_name() == "headless":
+		return
+	var win := tree.root
+	win.mode = Window.MODE_FULLSCREEN if bool(values["fullscreen"]) else Window.MODE_WINDOWED
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(values["vsync"]) else DisplayServer.VSYNC_DISABLED)
+	var sc: float = RENDER_SCALES[clampi(int(values["render_scale"]), 0, RENDER_SCALES.size() - 1)]
+	tree.root.scaling_3d_scale = sc
+	tree.root.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR

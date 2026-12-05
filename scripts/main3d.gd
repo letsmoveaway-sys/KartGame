@@ -10,7 +10,10 @@ const DriverRig := preload("res://scripts/driver_rig.gd")   # driver lean, head 
 const EngineSound := preload("res://scripts/engine_sound.gd")   # I1: synthesised two-stroke engine sound
 const TyreSound := preload("res://scripts/tyre_sound.gd")       # I1b: tyre squeal, surfaces, kerbs, wall hits
 const Style := preload("res://scripts/style.gd")   # look and feel styles: photoreal (default) and arcade (F6)
-const TrackLook := preload("res://scripts/track_look.gd")   # surface textures, kerbs, run-off, HDRI sky, tree lines
+const TrackLook := preload("res://scripts/track_look.gd")
+const GameSettings := preload("res://scripts/game_settings.gd")   # saved player settings (menu)
+const GameMenu := preload("res://scripts/game_menu.gd")           # main menu and pause menu
+const TrackMap := preload("res://scripts/track_map.gd")           # HUD track map (draws every kart, ready for AI and ghost)   # surface textures, kerbs, run-off, HDRI sky, tree lines
 const WALL_OFFSET := DriveSession.WALL_OFFSET   # tyre wall distance from the track edge, m (collision uses the same)
 const WALL_HEIGHT := 0.7
 const GROUND_SIZE := 3000.0
@@ -154,6 +157,7 @@ func _ready() -> void:
 	_pose_kart(0.0)
 	_update_camera(0.0, true)
 	_apply_style()
+	_build_game_ui()
 
 
 # ---------------------------------------------------------------- world
@@ -1943,3 +1947,104 @@ func _process(delta: float) -> void:
 		hud_acc = 0.0
 		hud.text = session.hud_text("C camera (%s)  F1 handling  F2 arena  F3 track  F4 2D view  R reset  M mute  F6 style  F7 quality" % CAM_NAMES[cam_mode]) + "\nstyle: %s   quality: %s" % [Style.NAMES[style], "light" if quality == 1 else "full"]
 		_update_arcade_hud(0.1)
+
+
+# ---------------------------------------------------------------- menu, track map and saved settings
+# Everything the menu needs is here, in one block (the menu itself is scripts/game_menu.gd).
+
+var menu                      # GameMenu
+var track_map: Control        # TrackMap; other code adds AI / ghost markers with track_map.set_marker(...)
+
+
+func _build_game_ui() -> void:
+	GameSettings.load_file()
+	var fresh_launch: bool = get_tree().current_scene == self and not GameSettings.launched
+	if fresh_launch:
+		_apply_saved_settings()
+	var ml := CanvasLayer.new()
+	ml.layer = 3
+	track_map = TrackMap.new()
+	track_map.game = self
+	track_map.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	track_map.offset_left = -270.0
+	track_map.offset_top = -270.0
+	track_map.offset_right = -20.0
+	track_map.offset_bottom = -20.0
+	ml.add_child(track_map)
+	add_child(ml)
+	ah_mini.visible = false   # the map replaces the old arcade-only minimap
+	menu = GameMenu.new()
+	menu.game = self
+	add_child(menu)
+	menu_apply_hud()
+	if fresh_launch:
+		GameSettings.launched = true
+		menu.open("main")
+
+
+func _apply_saved_settings() -> void:
+	var v: Dictionary = GameSettings.values
+	var ti := int(v["track"])
+	if ti > 0 and ti < DriveSession.TRACK_PATHS.size():
+		menu_select_track(ti)
+	if DriveSession.PRESETS.has(v["preset"]):
+		menu_set_preset(v["preset"])
+	if int(v["style"]) != style:
+		_set_style(int(v["style"]))
+	quality = int(v["quality"])
+	_apply_quality()
+	cam_mode = clampi(int(v["camera"]), 0, CAM_NAMES.size() - 1)
+	menu_set_mute(bool(v["muted"]))
+	GameSettings.apply_system(get_tree())
+
+
+func menu_apply_hud() -> void:
+	var in_menu: bool = menu != null and menu.visible
+	hud.visible = bool(GameSettings.values["telemetry"]) and not in_menu
+	track_map.visible = bool(GameSettings.values["map"]) and not in_menu
+
+
+func menu_select_track(i: int) -> void:
+	if not session.load_track(i):
+		return
+	_build_track()
+	chase_ready = false
+	_pose_kart(0.0)
+	_update_camera(0.0, true)
+
+
+func menu_set_preset(name: String) -> void:
+	session.kart.apply_preset(name)
+	if style == 1 or _style_touched:
+		Style.apply_handling(kart, style == 1)
+	if session.ai_enabled and session.ai_line != null:
+		session.ai_line.build_plan(kart, session.ai_pace)
+
+
+func menu_set_camera(i: int) -> void:
+	cam_mode = clampi(i, 0, CAM_NAMES.size() - 1)
+	chase_ready = false
+
+
+func menu_set_mute(muted: bool) -> void:
+	for snd in [engine_sound, tyre_sound]:
+		if snd:
+			snd.muted = muted
+			snd.player.stream_paused = muted
+
+
+func menu_start_race() -> void:
+	session.reset()
+	_start_lights_sequence()
+
+
+func menu_restart() -> void:
+	session.reset()
+	_start_lights_sequence()
+
+
+## Called when the menu closes and the race carries on.
+func menu_closed() -> void:
+	chase_ready = false
+	_pose_kart(0.0)
+	_update_camera(0.0, true)

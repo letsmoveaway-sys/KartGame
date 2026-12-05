@@ -30,7 +30,9 @@ Reference frames: reference/m1a/ (laptop only, git-ignored). Game shots: run_sho
 - [ ] Marbles that build up lap by lap and sweep clean on the racing line, instead of a fixed setting (Opus)
 
 ## Game
-- [ ] AI opponents
+- [x] Main menu on launch, pause menu (Esc / P), saved settings; HUD track map with markers ready for AI and ghost (Sonnet). Test: run_menu.bat; screenshots: run_menu_shots.bat. Menu look follows photoreal/arcade. Adding a path to DriveSession.TRACK_PATHS makes a new track appear in the menu automatically.
+- [ ] Menu follow-ups: remap controls, lap/race-mode options, track pick shows best lap (Sonnet)
+- [ ] AI opponents (next; show them on the map with track_map.set_marker) (Opus for the racecraft, Sonnet for wiring)
 - [ ] Sound and wall contact polish
 - [ ] GPS ghost and coaching
 - [ ] Optional arcade look and VR
