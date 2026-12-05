@@ -297,7 +297,7 @@ def T(h, y=0.0, fwd=0.0):
     return PELVIS + UP * h + Vector((0, y, 0)) + f * fwd
 SH_L, SH_R = T(0.39, 0.165, 0.0), T(0.39, -0.165, 0.0)
 NECK0, NECK1 = T(0.42), T(0.50, 0, 0.02)
-HC = Vector((-0.312, 0.0, 0.735))                  # helmet centre: head held upright, eyes forward
+HC = Vector((-0.310, 0.0, 0.717))                  # helmet centre: head held upright, eyes forward
 
 # hands on the steering-wheel rim (wheel centre and tilt from build_kart.py)
 SW_C = Vector((0.155, 0.0, 0.455))
@@ -343,6 +343,21 @@ def suit_torso(p, n):
     return SUIT
 
 
+# neck brace: a collar round the neck resting on the shoulders, with a chest block in front and a block behind
+M_BRACE = kh.mat("Neck_Brace", (0.025, 0.025, 0.03), rough=0.45)
+M_BRACE_R = kh.mat("Neck_Brace_Red", (0.55, 0.02, 0.02), rough=0.4)
+ring = []
+for k in range(25):
+    a = 2 * math.pi * k / 24
+    ring.append(T(0.405 - 0.022 * abs(math.sin(a)) ** 0.7, 0.108 * math.sin(a), 0.085 * math.cos(a) - 0.004))
+brace = [kh.tube("brace_ring", ring, 0.021, M_BRACE, C, res=10, bevel_res=2)]
+brace.append(kh.ellipsoid("brace_front", (0.052, 0.074, 0.034), T(0.375, 0, 0.098), M_BRACE_R, C, segs=20, rings=10,
+                          rot=Euler((0, math.radians(-22), 0))))
+brace.append(kh.ellipsoid("brace_back", (0.050, 0.070, 0.030), T(0.385, 0, -0.092), M_BRACE_R, C, segs=20, rings=10,
+                          rot=Euler((0, math.radians(-22), 0))))
+for s_ in (1, -1):
+    brace.append(kh.ellipsoid("brace_side", (0.040, 0.030, 0.034), T(0.385, s_ * 0.112, 0.0), M_BRACE, C, segs=14, rings=8))
+torso = kh.join([torso] + brace, "Driver_Torso")
 texturise(torso, lambda p, n, m: suit_torso(p, n), 1024, "torso")
 
 # ------------------------------------------------------------------ arms (A5: upper arm and forearm are separate
@@ -483,12 +498,28 @@ def helmet_keep(v):
 
 
 shell = kh.ellipsoid("shell", HR, HC, M_HELM, C, segs=76, rings=44, keep=helmet_keep)
-# lengthen the chin bar forward a little and flatten the cheeks
+# Shape it like a real full-face shell, not a ball: egg profile (longer and lower at the back, flatter crown), widest
+# at the ears, a jutting jaw with a narrow chin bar, a brow ridge over the visor.
 bm = bmesh.new(); bm.from_mesh(shell.data)
 for v in bm.verts:
-    if v.co.x > 0.05 and v.co.z < -0.03:
-        v.co.x += 0.018 * min(1.0, (-v.co.z - 0.03) / 0.06)
-    v.co.y *= 1.0 - 0.06 * max(0.0, -v.co.z / 0.14)
+    x, y, z = v.co.x, v.co.y, v.co.z
+    zn = z / HR[2]
+    if x < 0:
+        x *= 1.10                                                   # longer at the back
+        z -= 0.012 * min(1.0, -x / 0.14)                            # and tails off downwards
+    if zn > 0:
+        y *= 1.0 - 0.14 * zn * zn                                   # crown narrower and flatter
+        z *= 1.0 - 0.05 * zn
+    ear = max(0.0, 1.0 - abs(zn + 0.1) / 0.6)
+    y *= 1.0 + 0.07 * ear                                           # widest at ear height
+    if x > 0.0 and z < -0.035:
+        t = min(1.0, (-z - 0.035) / 0.075)
+        x += 0.036 * t                                              # jaw juts forward
+        y *= 1.0 - 0.30 * t * t                                     # chin bar narrows
+        z -= 0.006 * t
+    if x > 0.04 and -0.030 < z < 0.075:
+        x += 0.006 * (1.0 - abs(z - 0.02) / 0.055)                  # brow ridge over the visor
+    v.co = (x, y, z)
 bm.to_mesh(shell.data); bm.free()
 kh.solidify(shell, 0.006)
 
@@ -497,26 +528,28 @@ def eye_band(lo, hi, maxang):
     return lambda v: v.x > 0.0 and lo < v.z < hi and abs(math.atan2(v.y, v.x)) < maxang
 
 
-gasket = kh.ellipsoid("gasket", (HR[0] + 0.004, HR[1] + 0.003, HR[2] + 0.002), HC, M_GASKET, C, segs=48, rings=28,
-                      keep=eye_band(-0.046, 0.040, 1.18))
-visor = kh.ellipsoid("visor", (HR[0] + 0.009, HR[1] + 0.007, HR[2] + 0.006), HC + Vector((0, 0, 0.002)), M_VISOR, C,
-                     segs=48, rings=28, keep=eye_band(-0.040, 0.050, 1.22))
+gasket = kh.ellipsoid("gasket", (HR[0] + 0.012, HR[1] + 0.010, HR[2] + 0.008), HC, M_GASKET, C, segs=64, rings=36,
+                      keep=eye_band(-0.052, 0.058, 1.12))                  # dark rubber frame round the eyeport
+visor = kh.ellipsoid("visor", (HR[0] + 0.017, HR[1] + 0.015, HR[2] + 0.014), HC + Vector((0, 0, 0.002)), M_VISOR, C,
+                     segs=64, rings=36, keep=eye_band(-0.044, 0.052, 1.02))
 parts = [shell, gasket, visor]
 for s in (1, -1):                                               # visor pivots
-    parts.append(kh.cyl("pivot", 0.013, 0.008, HC + Vector((0.02, s * (HR[1] + 0.004), 0.0)), M_STEEL, C, verts=12))
+    parts.append(kh.cyl("pivot", 0.024, 0.010, HC + Vector((0.025, s * (HR[1] * 1.06 + 0.002), 0.012)), M_STEEL, C, verts=20))
 neck_roll = kh.lathe("neck_roll", [(0.085, -0.004), (0.098, 0.0), (0.100, 0.012), (0.086, 0.016)], M_GASKET, C, segs=32, axis='Z')
 neck_roll.location = HC + Vector((-0.01, 0, -0.112))
 neck_roll.scale = (1.2, 1.0, 1.0)
 parts.append(neck_roll)
 # details: chin vent, top vent, rear spoiler, visor screws, black eyeport lip
-parts.append(kh.rbox("chin_vent", (0.020, 0.050, 0.014), HC + Vector((HR[0] + 0.012, 0, -0.085)), M_VENT, C, bevel=0.004))
+parts.append(kh.rbox("chin_vent", (0.020, 0.058, 0.026), HC + Vector((HR[0] + 0.036, 0, -0.082)), M_VENT, C, bevel=0.006,
+                     rot=(0, math.radians(-14), 0)))
 for s_ in (1, -1):
     parts.append(kh.rbox("top_vent", (0.060, 0.016, 0.008), HC + Vector((0.035, s_ * 0.026, HR[2] - 0.006)), M_VENT, C,
                          bevel=0.003, rot=(0, math.radians(-12), 0)))
 parts.append(kh.rbox("spoiler", (0.050, 0.150, 0.008), HC + Vector((-HR[0] + 0.014, 0, 0.010)), M_VENT, C, bevel=0.003,
                      rot=(0, math.radians(-35), 0)))
 for s_ in (1, -1):
-    parts.append(kh.cyl("screw", 0.006, 0.006, HC + Vector((0.02, s_ * (HR[1] + 0.011), 0.0)), M_STEEL, C, verts=8))
+    parts.append(kh.cyl("screw", 0.008, 0.008, HC + Vector((0.025, s_ * (HR[1] * 1.06 + 0.010), 0.012)), M_VENT, C, verts=8))
+    parts.append(kh.rbox("cheek_vent", (0.026, 0.010, 0.010), HC + Vector((0.075, s_ * 0.050, -0.092)), M_VENT, C, bevel=0.003))
 helmet = kh.join(parts, "Helmet")
 
 
@@ -531,8 +564,10 @@ def helmet_paint(p, n, mat=""):
         return (0.62, 0.015, 0.02)                              # centre stripe, front to back over the crown
     if r.x > 0.04 and r.z < -0.055:
         return (0.03, 0.03, 0.035)                              # black chin bar
+    if r.z < -0.108:
+        return (0.03, 0.03, 0.035)                              # black plastic trim at the lower edge
     if r.z < -0.098:
-        return (0.62, 0.015, 0.02)                              # red band at the lower edge
+        return (0.62, 0.015, 0.02)                              # red band above it
     if ay > 0.06:                                               # side swoosh: a band that climbs towards the front
         c = -0.035 + 0.30 * (r.x + 0.15)
         d = r.z - c
