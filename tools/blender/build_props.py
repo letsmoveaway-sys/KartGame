@@ -7,7 +7,7 @@ Brand names on boards are invented; nothing here copies a real logo.
 import bpy, bmesh, math, sys, importlib, os, random
 from mathutils import Vector, Matrix, Euler
 
-ROOT = r"C:\dev\kartgame"
+ROOT = os.environ.get("KG_ROOT", r"C:\dev\kartgame")
 sys.path.insert(0, os.path.join(ROOT, "tools", "blender"))
 import kh_helpers as kh
 importlib.reload(kh)

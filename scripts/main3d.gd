@@ -1890,7 +1890,7 @@ func _update_camera(delta: float, snap := false) -> void:
 	var tilt := -0.12
 	if cam_mode == 2:
 		local = pov_eye
-		tilt = -0.10
+		tilt = -0.22   # looks down far enough to see the boots on the pedals (driver-model pass)
 	elif cam_mode == 3:
 		local = Vector3(kart.wheelbase * kart.rear_weight_share - 0.05, 0.64, 0.0)
 		tilt = -0.25

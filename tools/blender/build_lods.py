@@ -6,7 +6,7 @@ full kart; only the triangle count drops. LOD1 is about 20% of the full mesh, LO
 """
 import bpy, sys, os, importlib
 
-ROOT = r"C:\dev\kartgame"
+ROOT = os.environ.get("KG_ROOT", r"C:\dev\kartgame")
 sys.path.insert(0, os.path.join(ROOT, "tools", "blender"))
 import kh_helpers as kh
 importlib.reload(kh)

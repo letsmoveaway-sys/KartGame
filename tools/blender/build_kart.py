@@ -16,7 +16,7 @@ Frame: X forward, +Y left, Z up; origin = middle of the wheelbase, on the ground
 import bpy, bmesh, math, sys, importlib, os
 from mathutils import Vector, Matrix, Euler
 
-ROOT = r"C:\dev\kartgame"
+ROOT = os.environ.get("KG_ROOT", r"C:\dev\kartgame")
 sys.path.insert(0, os.path.join(ROOT, "tools", "blender"))
 import kh_helpers as kh
 import kh_livery as kl

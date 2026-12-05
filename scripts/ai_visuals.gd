@@ -8,6 +8,7 @@ extends Node3D
 const Glb := preload("res://scripts/glb_loader.gd")
 const GameSettingsRef := preload("res://scripts/game_settings.gd")
 const KartVoice := preload("res://scripts/kart_voice.gd")
+const DriverRig := preload("res://scripts/driver_rig.gd")
 const MODELS := ["res://assets/kart.glb", "res://assets/kart_lod1.glb", "res://assets/kart_lod2.glb"]
 const LOD_DIST := [28.0, 75.0]       # full model closer than 28 m, the middle one to 75 m, the light one beyond
 const WHEEL_R := [0.1275, 0.1275, 0.14, 0.14]
@@ -63,10 +64,6 @@ func _make_rig(a) -> Dictionary:
 		m.visible = false
 		rig["lods"].append(m)
 		if li == 0:
-			var hm := m.find_child("Helmet", true, false) as Node3D
-			if hm != null:
-				rig["helmet"] = hm
-				rig["helmet_base"] = hm.position
 			for wn in ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]:
 				var w := m.find_child(wn, true, false) as Node3D
 				if w == null:
@@ -82,6 +79,13 @@ func _make_rig(a) -> Dictionary:
 				rig["spin"].append(spin)
 				if wn.begins_with("Wheel_F"):
 					rig["front"].append(pivot)
+			# The driver of a close-up kart leans, looks into the corner and works the wheel and pedals too.
+			var sw := m.find_child("SteeringWheel", true, false) as Node3D
+			var dr := DriverRig.new()
+			if sw != null and dr.setup(m, sw):
+				rig["driver"] = dr
+				rig["wheel"] = sw
+				rig["wheel_rest"] = sw.transform.basis
 	var v := KartVoice.new()
 	add_child(v)
 	rig["voice"] = v
@@ -187,12 +191,14 @@ func update(delta: float) -> void:
 				(r["lods"][i] as Node3D).visible = i == lod
 			r["lod"] = lod
 		if lod == 0:
-			if r.has("helmet"):
-				(r["helmet"] as Node3D).position = (r["helmet_base"] as Vector3) + Vector3(0.05, -0.07, 0.0) * kart.tuck   # head dip
 			for pv in r["front"]:
 				(pv as Node3D).rotation.y = -kart.steer
 			for i in r["spin"].size():
 				(r["spin"][i] as Node3D).rotation.z -= vf / WHEEL_R[i] * delta
+			if r.has("driver"):
+				var sw: Node3D = r["wheel"]
+				sw.transform.basis = (r["wheel_rest"] as Basis) * Basis(Vector3.UP, -kart.steer * game.STEER_RATIO)
+				r["driver"].update(delta, kart, sw)
 		var v = r["voice"]
 		if v != null:
 			v.muted = d > 140.0 or (game.engine_sound != null and game.engine_sound.muted)

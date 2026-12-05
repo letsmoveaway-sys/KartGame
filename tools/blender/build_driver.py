@@ -10,13 +10,13 @@ Frame: X forward, +Y left, Z up; origin = middle of the wheelbase, on the ground
 import bpy, bmesh, math, sys, importlib, os
 from mathutils import Vector, Matrix, Euler, Quaternion
 
-ROOT = r"C:\dev\kartgame"
+ROOT = os.environ.get("KG_ROOT", r"C:\dev\kartgame")
 sys.path.insert(0, os.path.join(ROOT, "tools", "blender"))
 import kh_helpers as kh
 importlib.reload(kh)
 
 C = kh.coll("Kart")
-_old = [n for n in ("Driver_Torso", "Driver_Arms", "Driver_Legs", "Helmet", "EyePoint") if bpy.data.objects.get(n)]
+_old = [n for n in ("Driver_Torso", "Driver_Arms", "Driver_Legs", "Leg_L", "Leg_R", "Helmet", "EyePoint") if bpy.data.objects.get(n)]
 _old += [o.name for o in bpy.data.objects if o.name.startswith(("Arm_", "Joint_"))]
 for n in _old:
     o = bpy.data.objects.get(n)
@@ -42,14 +42,29 @@ M_GASKET = kh.mat("Helmet_Gasket", (0.02, 0.02, 0.02), rough=0.6)
 M_STEEL = kh.mat("Steel_Dark", (0.22, 0.22, 0.24), metal=1.0, rough=0.35)
 M_BOOT = kh.mat_livery("Livery_Boot", rough=0.5, coat=0.2)
 M_GLOVE = kh.mat_livery("Livery_Glove", rough=0.75, coat=0.0)
+M_SOLE = kh.mat("Boot_Sole", (0.55, 0.55, 0.56), rough=0.7)
+M_STRAP = kh.mat("Boot_Strap", (0.30, 0.30, 0.32), rough=0.6)
+M_VENT = kh.mat("Helmet_Vent", (0.02, 0.02, 0.02), rough=0.35)
+WHITE = (0.80, 0.80, 0.82)
+
+
+def dec(o, ratio):
+    """Decimate after painting: the metaball meshes are far denser than the game needs (the kart is seen from 1 m at
+    the closest). Vertex colours survive the collapse."""
+    md = o.modifiers.new("dec", 'DECIMATE')
+    md.decimate_type = 'COLLAPSE'
+    md.ratio = ratio
+    kh.apply_mods(o)
+    kh.smooth(o, 180)
+    return o
 
 K = 1.0 / 0.57     # metaball radius setting per metre of visible radius (stiffness 2, threshold 0.6)
 
 
 def metaball(name):
     mb = bpy.data.metaballs.new(name)
-    mb.resolution = 0.011
-    mb.render_resolution = 0.011
+    mb.resolution = 0.0135
+    mb.render_resolution = 0.0135
     mb.threshold = 0.6
     o = bpy.data.objects.new(name, mb)
     C.objects.link(o)
@@ -91,7 +106,7 @@ def ball(mb, c, r, stiff=2.0):
     return e
 
 
-def paint_m(o, fn):
+def paint_m(o, fn, aa=0.008):
     """Per-corner vertex paint: fn(vertex_world, vertex_normal_world, material_name) -> rgb.
     Evaluating the design at each vertex (not once per face) lets the colour blend across a face, so a panel edge
     follows the true line to within one mesh cell instead of stair-stepping along face boundaries (A3)."""
@@ -108,7 +123,15 @@ def paint_m(o, fn):
         mname = names[poly.material_index] if names else ""
         for li in poly.loop_indices:
             v = me.vertices[me.loops[li].vertex_index]
-            col = fn(mw @ v.co, (m3 @ v.normal).normalized(), mname)
+            wp = mw @ v.co
+            nn = (m3 @ v.normal).normalized()
+            # anti-aliased: average the design over a small cross of sample points so panel edges are smooth
+            # gradients, not a staircase along the (irregular) mesh
+            cols = [fn(wp, nn, mname)]
+            for dv in (Vector((aa, 0, 0)), Vector((-aa, 0, 0)), Vector((0, aa, 0)), Vector((0, -aa, 0)),
+                       Vector((0, 0, aa)), Vector((0, 0, -aa))):
+                cols.append(fn(wp + dv, nn, mname))
+            col = [sum(c[i] for c in cols) / len(cols) for i in range(3)]
             ca.data[li].color = (col[0], col[1], col[2], 1.0)
 
 
@@ -198,14 +221,21 @@ def suit_torso(p, n):
     h = rel.dot(UP)
     front = Vector((math.cos(math.radians(22)), 0, math.sin(math.radians(22))))
     fw = n.dot(front)
+    up_n = n.dot(UP)
     ay = abs(p.y)
     if h > 0.46:                                                # neck and collar
         return ACCENT if h < 0.475 else SUIT
+    if h > 0.335 and up_n > 0.6:                               # red shoulder yoke with white piping
+        return SUIT2
     if 0.15 < h < 0.40 and not (fw > 0.55 and ay < 0.075):      # rib protector over the suit, open at the front
         if 0.24 < h < 0.255 and fw > 0.2:
             return (0.25, 0.25, 0.27)                           # buckle strap
+        if fw < -0.45 and 0.20 < h < 0.36 and ay < 0.085:       # white number panel on the back
+            return WHITE
         return VEST
-    if ay > 0.125 and abs(n.y) > 0.5:                          # white side panels
+    if 0.10 < h < 0.15:                                         # red belt band with white piping
+        return SUIT2
+    if ay > 0.125 and abs(n.y) > 0.5:                          # red side panels
         return SUIT2
     return SUIT
 
@@ -238,29 +268,39 @@ for s, sn in ((1, "L"), (-1, "R")):
 
 def suit_arm(p, n, mat=""):
     if mat == "Livery_Glove":
-        return ACCENT if n.z > 0.2 else GLOVE
+        return ACCENT if n.z > 0.88 else GLOVE                   # black glove, red stripe over the back of the hand
     s = 1 if p.y > 0 else -1
     if (p - HAND[s]).length < 0.075:
         return ACCENT                                            # suit cuff
-    # white stripe on the outer/top side of each arm
-    if n.z > 0.7 and abs(p.y) > 0.16:
-        return SUIT2
+    if n.z > 0.82:
+        return SUIT2                                             # red stripe along the top of the arm
     return SUIT
 
 
 
-# gloves: palm block around the rim, thumb over the top, cuff. Joined into each forearm.
+# gloves: palm block around the rim, four fingers wrapped round the front of it, thumb over the top, cuff, knuckle
+# guard. Joined into each forearm.
 for s, sn in ((1, "L"), (-1, "R")):
     up, fo, sh, elbow = ARM_PARTS[s]
     hand = HAND[s]
     d = (hand - ELBOW[s]).normalized()
     q = Vector((1, 0, 0)).rotation_difference(d)
     gl = []
-    g = kh.ellipsoid("glove", (0.052, 0.034, 0.042), hand, M_GLOVE, C, segs=16, rings=10)
+    g = kh.ellipsoid("glove", (0.050, 0.034, 0.040), hand + SW_R @ Vector((0, 0, 0.006)), M_GLOVE, C, segs=16, rings=10)
     g.rotation_euler = q.to_euler()
     gl.append(g)
-    gl.append(kh.ellipsoid("thumb", (0.03, 0.014, 0.014), hand + Vector((0.01, -s * 0.02, 0.035)), M_GLOVE, C, segs=10, rings=6))
-    cuff = kh.cyl("cuff", 0.040, 0.05, (0, 0, 0), M_GLOVE, C, verts=14, axis='Z')
+    # fingers: wheel-local x runs along the rim at this point, -z is the far (front) side of the rim
+    for i, fx in enumerate((-0.036, -0.012, 0.012, 0.036)):
+        ln = (0.92, 1.0, 0.96, 0.82)[i]
+        for seg, (oy, oz, rr) in enumerate(((0.016, 0.004, 0.0105), (0.004, -0.022, 0.0098))):
+            loc = SW_C + SW_R @ Vector((0.02 + fx, s * (0.140 + oy * ln), oz))
+            gl.append(kh.ellipsoid("finger", (0.0112, rr * 1.15, rr * 1.35), loc, M_GLOVE, C, segs=10, rings=6,
+                                   rot=SW_R.to_euler()))
+    gl.append(kh.ellipsoid("thumb", (0.030, 0.013, 0.013), hand + SW_R @ Vector((0.012, -s * 0.008, 0.026)), M_GLOVE, C,
+                           segs=10, rings=6, rot=SW_R.to_euler()))
+    gl.append(kh.ellipsoid("knuckle", (0.042, 0.016, 0.010), hand + SW_R @ Vector((0.0, s * 0.012, 0.030)), M_GLOVE, C,
+                           segs=12, rings=6, rot=SW_R.to_euler()))
+    cuff = kh.cyl("cuff", 0.043, 0.06, (0, 0, 0), M_GLOVE, C, verts=14, axis='Z')
     cuff.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
     cuff.location = hand - d * 0.055
     gl.append(cuff)
@@ -280,42 +320,58 @@ joint("Joint_Neck", NECK0)
 arms_tris = sum(len(p.vertices) - 2 for s in (1, -1) for part in ARM_PARTS[s][:2] for p in part.data.polygons)
 
 # ------------------------------------------------------------------ legs + boots
-mb, o = metaball("MbLegs")
+# One object per leg (Leg_L / Leg_R), origin at the hip, so the game can press the pedals (the right foot is the
+# throttle, the left the brake) by turning each leg a few degrees about its hip.
 KNEE = {}
-for s in (1, -1):
+LEG_HIP = {}
+for s, sn in ((1, "L"), (-1, "R")):
     hip = PELVIS + Vector((0.03, s * 0.090, -0.005))
     knee = Vector((0.155, s * 0.150, 0.290))
     ankle = Vector((0.465, s * 0.100, 0.140))
     KNEE[s] = knee
-    capsule(mb, hip, knee, 0.066)
-    ball(mb, knee, 0.052)
-    capsule(mb, knee, ankle, 0.046)
-    ellip(mb, (hip + knee) / 2 + Vector((0, 0, 0.012)), 0.13, 0.07, 0.065,
+    LEG_HIP[s] = hip
+    mb, o = metaball("MbLeg" + sn)
+    capsule(mb, hip, knee, 0.064)
+    ball(mb, knee, 0.050)
+    capsule(mb, knee, ankle, 0.044)
+    ellip(mb, (hip + knee) / 2 + Vector((0, 0, 0.012)), 0.13, 0.068, 0.062,
           rot=Vector((1, 0, 0)).rotation_difference((knee - hip).normalized()))   # thigh muscle
-legs = bake(o, "Driver_Legs", M_SUIT)
-
-
-def suit_leg(p, n, mat=""):
-    if mat == "Livery_Boot":
-        return (0.62, 0.015, 0.02) if (p.z < 0.10 and abs(n.y) > 0.5) else (0.015, 0.015, 0.017)
-    return SUIT2 if (abs(n.y) > 0.85 and n.y * p.y > 0 and 0.17 < p.z < 0.30) else SUIT
-
-bt = []
-for s in (1, -1):
-    ankle = Vector((0.465, s * 0.100, 0.140))
-    boot = kh.shaped_box("boot", (0.15, 0.072, 0.085), ankle + Vector((0.045, 0, -0.005)), M_BOOT, C,
-                         fn=lambda u: Vector((u.x, u.y * (1.0 - 0.25 * max(0.0, u.x) * 2 * 0.5),
-                                              u.z * (1.0 - 0.45 * max(0.0, u.x + 0.1)) - 0.12 * max(0.0, u.x) )),
-                         sub=(4, 2, 2), bevel=0.0, subsurf=2, rot=(0, math.radians(-38), 0))
-    bt.append(boot)
-    bt.append(kh.cyl("boot_top", 0.050, 0.06, ankle + Vector((-0.012, 0, 0.03)), M_BOOT, C, verts=16, axis='Z',
+    leg = bake(o, "Leg_" + sn, M_SUIT)
+    shin = (ankle - knee).normalized()
+    tilt = Euler((0, math.radians(-34), 0))
+    bt = []
+    # boot: tall shaft, rounded toe box, thick grey sole, velcro strap, red heel tab and top band
+    bt.append(kh.cyl("shaft", 0.052, 0.17, ankle - shin * 0.025, M_BOOT, C, verts=20, axis='Z', r2=0.056,
                      rot=(0, math.radians(-30), 0)))
-legs = kh.join([legs] + bt, "Driver_Legs")
-paint_m(legs, suit_leg)
-soften(legs, 0.15)
+    bt.append(kh.ellipsoid("foot", (0.125, 0.049, 0.043), ankle + Vector((0.065, 0, -0.030)), M_BOOT, C, segs=24,
+                           rings=14, rot=tilt))
+    bt.append(kh.ellipsoid("toe", (0.050, 0.047, 0.036), ankle + Vector((0.145, 0, -0.050)), M_BOOT, C, segs=16,
+                           rings=10, rot=tilt))
+    bt.append(kh.ellipsoid("sole", (0.150, 0.054, 0.011), ankle + Vector((0.078, 0, -0.064)), M_SOLE, C, segs=24,
+                           rings=8, rot=tilt))
+    strap = kh.ellipsoid("strap", (0.020, 0.052, 0.006), ankle + Vector((0.075, 0, 0.0)), M_STRAP, C, segs=12, rings=6,
+                         rot=tilt)
+    bt.append(strap)
+    leg = kh.join([leg] + bt, "Leg_" + sn)
+    def suit_leg(p, n, mat="", s=s):
+        if mat == "Livery_Boot":
+            if p.z > 0.205 and p.z < 0.225:
+                return (0.62, 0.015, 0.02)                     # red band round the top of the boot
+            if p.x < ankle.x - 0.035 and p.z < 0.2:
+                return (0.62, 0.015, 0.02)                     # red heel tab
+            if p.x > ankle.x + 0.13 and n.z > 0.3:
+                return (0.62, 0.015, 0.02)                     # red toe cap
+            return (0.07, 0.07, 0.075)
+        if abs(n.y) > 0.8 and n.y * p.y > 0 and 0.15 < p.z < 0.31:
+            return SUIT2                                       # red side stripe
+        return SUIT
+    paint_m(leg, suit_leg)
+    soften(leg, 0.15)
+    kh.set_origin(leg, hip)
+    joint("Joint_Hip_" + sn, hip)
 
 # ------------------------------------------------------------------ helmet
-HR = (0.150, 0.124, 0.142)
+HR = (0.146, 0.118, 0.136)
 
 
 def helmet_keep(v):
@@ -327,7 +383,7 @@ def helmet_keep(v):
     return True
 
 
-shell = kh.ellipsoid("shell", HR, HC, M_HELM, C, segs=72, rings=40, keep=helmet_keep)
+shell = kh.ellipsoid("shell", HR, HC, M_HELM, C, segs=76, rings=44, keep=helmet_keep)
 # lengthen the chin bar forward a little and flatten the cheeks
 bm = bmesh.new(); bm.from_mesh(shell.data)
 for v in bm.verts:
@@ -353,16 +409,41 @@ neck_roll = kh.lathe("neck_roll", [(0.085, -0.004), (0.098, 0.0), (0.100, 0.012)
 neck_roll.location = HC + Vector((-0.01, 0, -0.112))
 neck_roll.scale = (1.2, 1.0, 1.0)
 parts.append(neck_roll)
+# details: chin vent, top vent, rear spoiler, visor screws, black eyeport lip
+parts.append(kh.rbox("chin_vent", (0.020, 0.050, 0.014), HC + Vector((HR[0] + 0.012, 0, -0.085)), M_VENT, C, bevel=0.004))
+for s_ in (1, -1):
+    parts.append(kh.rbox("top_vent", (0.060, 0.016, 0.008), HC + Vector((0.035, s_ * 0.026, HR[2] - 0.006)), M_VENT, C,
+                         bevel=0.003, rot=(0, math.radians(-12), 0)))
+parts.append(kh.rbox("spoiler", (0.050, 0.150, 0.008), HC + Vector((-HR[0] + 0.014, 0, 0.010)), M_VENT, C, bevel=0.003,
+                     rot=(0, math.radians(-35), 0)))
+for s_ in (1, -1):
+    parts.append(kh.cyl("screw", 0.006, 0.006, HC + Vector((0.02, s_ * (HR[1] + 0.011), 0.0)), M_STEEL, C, verts=8))
 helmet = kh.join(parts, "Helmet")
 
 
 def helmet_paint(p, n, mat=""):
+    """White shell, red racing stripe over the top (white-edged, black inside), red swoosh along each side that
+    sweeps up to the visor, black chin bar and a red band round the neck edge."""
     if mat != "Livery_Helmet":
         return (0.02, 0.02, 0.02)
-    return (0.85, 0.85, 0.87)                                   # plain white shell, like Oli's
+    r = p - HC
+    ay = abs(r.y)
+    if ay < 0.030 and r.z > 0.02:
+        return (0.62, 0.015, 0.02)                              # centre stripe, front to back over the crown
+    if r.x > 0.04 and r.z < -0.055:
+        return (0.03, 0.03, 0.035)                              # black chin bar
+    if r.z < -0.098:
+        return (0.62, 0.015, 0.02)                              # red band at the lower edge
+    if ay > 0.06:                                               # side swoosh: a band that climbs towards the front
+        c = -0.035 + 0.30 * (r.x + 0.15)
+        d = r.z - c
+        if -0.022 < d < 0.022 and r.x > -0.14:
+            return (0.62, 0.015, 0.02)
+    return (0.88, 0.88, 0.90)
 
 
-paint_m(helmet, helmet_paint)
+paint_m(helmet, helmet_paint, aa=0.006)
+soften(helmet, 0.4)
 
 # ------------------------------------------------------------------ eye point for the driver's-eye camera
 eye = bpy.data.objects.new("EyePoint", None)
@@ -371,7 +452,7 @@ eye.location = HC + Vector((0.07, 0.0, 0.005))
 C.objects.link(eye)
 
 bpy.context.view_layer.update()
-for o in (torso, legs, helmet):
+for o in (torso, bpy.data.objects["Leg_L"], helmet):
     print("  %-14s tris=%d" % (o.name, sum(len(p.vertices) - 2 for p in o.data.polygons)))
 print("  %-14s tris=%d" % ("Arm_*", arms_tris))
 print("DRIVER OK")
