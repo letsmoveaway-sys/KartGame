@@ -22,7 +22,7 @@ PPM = 800.0            # texels per metre; reduced automatically until every isl
 # sRGB colours (the texture is stored as sRGB)
 BLACK = np.array([0.045, 0.045, 0.050])
 DARK = np.array([0.22, 0.035, 0.055])      # dark maroon speed lines
-RED = np.array([0.69, 0.075, 0.125])       # crimson, as in the photo
+RED = np.array([0.52, 0.045, 0.085])       # deep crimson: the first 0.69 crimson rendered as bright red under the overcast light, the photo is darker
 WHITE = np.array([0.93, 0.93, 0.94])
 GREY = np.array([0.50, 0.51, 0.53])
 
