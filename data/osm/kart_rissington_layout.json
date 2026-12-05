@@ -1,0 +1,17 @@
+{
+ "description": "Rissington Kart Racing Club (Little Rissington airfield, GL54 2LR). OSM ways in data/osm/kart_rissington.osm: A=1209543886 (closed, 75 nodes, 866 m), B=1209543888 (189 m, bypass A47->A54), C=1209543887 (242 m, bypass A63->A73), D=1209543889 (40 m, link between B and C, not used by either KD layout). Node slices are python-style [start:end) over each way's node list.",
+ "National_circuit": {"published": "970 m / 11 corners (KartDirectory)", "length_m_computed": 981,
+  "order": [
+   {"way": 1209543886, "nodes": [0, 48]},
+   {"way": 1209543888, "nodes": [0, 26], "note": "replaces A nodes 48-53"},
+   {"way": 1209543886, "nodes": [54, 64]},
+   {"way": 1209543887, "nodes": [0, 25], "note": "replaces A nodes 64-72; ends on A node 73"},
+   {"way": 1209543886, "nodes": [73, 75], "note": "node 74 == node 0, closes the loop"}
+  ],
+  "corners_from_SF_m": "R89 26-96, R98 116-194, L182 194-288, R181 294-394, R48 400-442, L89 506-570, R91 570-630, R91 636-718, R89 718-776, L119 822-892, R92 914-980",
+  "used_by": "Club 100 (verified: hot lap onboard 7KZYuG8Z2RI is 50 s over this corner sequence, e.g. left at ~28 s)"},
+ "Gearbox_circuit": {"published": "900 m / 7 corners", "way": 1209543886, "nodes": "all (closed)", "length_m_computed": 866,
+  "corners_from_SF_m": "R89 26-96, R98 116-194, L182 194-288, R181 294-394, R91 582-664, R65 724-784"},
+ "start_finish": {"way": 1209543886, "along_m": 3, "lon_lat": [-1.6854479, 51.8654277], "confidence": "high: KD tick fit 0.7 m, start gantry and its shadow visible on the aerial at that point; onboard starts and ends under the gantry"},
+ "direction": "OSM order (clockwise, net -365 deg), high confidence (onboard corner order and the first-corner timing match)"
+}

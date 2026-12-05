@@ -11,7 +11,8 @@ from scipy.spatial import cKDTree
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 
 ap = argparse.ArgumentParser()
-for k in ("--osm", "--svg", "--out"): ap.add_argument(k, required=True)
+for k in ("--osm", "--out"): ap.add_argument(k, required=True)
+ap.add_argument("--svg"); ap.add_argument("--png"); ap.add_argument("--tick-px", help="x,y of the S/F tick in the PNG (KD PNG thumbnails: blue = layout, light grey = other layouts)")
 ap.add_argument("--lat", type=float, required=True); ap.add_argument("--lon", type=float, required=True)
 ap.add_argument("--ways"); ap.add_argument("--exclude"); ap.add_argument("--json")
 a = ap.parse_args()
@@ -26,8 +27,15 @@ def dens(p, step=1.0):
         n = max(1, int(math.dist(p0, p1) / step)); out += [(p0[0] + (p1[0] - p0[0]) * i / n, p0[1] + (p1[1] - p0[1]) * i / n) for i in range(n)]
     out.append(p[-1]); return np.array(out)
 P = {i: dens([xy(n) for n in Wy[i]["nodes"]]) for i in ids}
-items, vb = sp.load(a.svg)
-txt = open(a.svg, encoding="utf8").read(); ticks = []
+if a.png:
+    from PIL import Image
+    im = np.asarray(Image.open(a.png).convert("RGB"), int); bl = (abs(im[:, :, 0] - 27) < 40) & (abs(im[:, :, 1] - 117) < 40) & (abs(im[:, :, 2] - 188) < 40); gr = (abs(im[:, :, 0] - im[:, :, 1]) < 6) & (im[:, :, 0] >= 212) & (im[:, :, 0] <= 232)
+    items = [("cls-1", np.argwhere(bl)[::3][:, ::-1].astype(float).copy()), ("cls-2", np.argwhere(gr)[::3][:, ::-1].astype(float).copy())]
+    txt = ""; ticks = [tuple(float(v) for v in a.tick_px.split(","))] if a.tick_px else []
+    ticks = [(x, -y) for x, y in ticks]
+else:
+    items, vb = sp.load(a.svg)
+    txt = open(a.svg, encoding="utf8").read(); ticks = []
 for m in re.finditer(r"<line\b([^>]*)/>", txt):
     g = lambda k: float(re.search(k + r'="([^"]+)"', m.group(1)).group(1)); ticks.append(((g("x1") + g("x2")) / 2, -(g("y1") + g("y2")) / 2))
 def dense_px(p, step=2.0):
@@ -35,7 +43,10 @@ def dense_px(p, step=2.0):
     for p0, p1 in zip(p[:-1], p[1:]):
         n = max(1, int(np.hypot(*(p1 - p0)) / step)); out += [p0 + (p1 - p0) * i / n for i in range(n)]
     return np.array(out)
-Kb = np.vstack([dense_px(p) for c, p in items if "cls-1" in c and len(p) > 2]); Kg = np.vstack([dense_px(p) for c, p in items if "cls-2" in c] or [np.zeros((0, 2))])
+if a.png:
+    Kb = items[0][1].copy(); Kg = items[1][1].copy()
+else:
+    Kb = np.vstack([dense_px(p) for c, p in items if "cls-1" in c and len(p) > 2]); Kg = np.vstack([dense_px(p) for c, p in items if "cls-2" in c] or [np.zeros((0, 2))])
 Kb[:, 1] *= -1; Kg = Kg.copy(); Kg[:, 1] *= -1; Kall = np.vstack([Kb, Kg]); tree = cKDTree(Kall); tb = cKDTree(Kb)
 pts = np.vstack(list(P.values())); best = None
 for rot in range(0, 360, 15):
@@ -53,7 +64,7 @@ for rot in range(0, 360, 15):
         if best is None or r / sc_ < best[0]: best = (r / sc_, M.copy(), t.copy())
 res, M, t = best; mpp = 1 / math.sqrt(abs(np.linalg.det(M))); tf = lambda X: X @ M.T + t; Minv = np.linalg.inv(M)
 print("fit residual %.2f m (70%% trimmed), map scale %.3f m/px" % (res, mpp))
-blen = sum(float(np.sum(np.hypot(*np.diff(p, axis=0).T))) for c, p in items if "cls-1" in c and len(p) > 2) * mpp
+blen = 0 if a.png else sum(float(np.sum(np.hypot(*np.diff(p, axis=0).T))) for c, p in items if "cls-1" in c and len(p) > 2) * mpp
 print("KD blue line length at fitted scale: %.0f m" % blen)
 cls = {}
 for i in ids:
