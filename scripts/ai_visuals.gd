@@ -11,6 +11,8 @@ const KartVoice := preload("res://scripts/kart_voice.gd")
 const DriverRig := preload("res://scripts/driver_rig.gd")
 const MODELS := ["res://assets/kart.glb", "res://assets/kart_lod1.glb", "res://assets/kart_lod2.glb"]
 const LOD_DIST := [28.0, 75.0]       # full model closer than 28 m, the middle one to 75 m, the light one beyond
+const MAX_VOICES := 3              # engine voices run for the nearest karts only (each is synthesised in script)
+const VOICE_RANGE := 90.0            # m
 const WHEEL_R := [0.1275, 0.1275, 0.14, 0.14]
 
 var game                              # main3d
@@ -171,7 +173,20 @@ func update(delta: float) -> void:
 		for e in st:
 			order[e["id"]] = e["pos"]
 	var arcade_hud: bool = game.style == 1
+	# Each engine voice is synthesised in script (about 0.7 ms a frame per kart), so only the nearest few karts get one.
+	# Farther karts are inaudible under the player's own engine anyway.
+	var ranked: Array = []
+	for i in rigs.size():
+		var kp: Vector2 = (rigs[i]["ai"].kart as KartPhysics).position
+		ranked.append([Vector3(kp.x, 0.0, kp.y).distance_squared_to(Vector3(cam_pos.x, 0.0, cam_pos.z)), i])
+	ranked.sort_custom(func(x, y): return x[0] < y[0])
+	var voiced := {}
+	for j in mini(MAX_VOICES, ranked.size()):
+		if ranked[j][0] < VOICE_RANGE * VOICE_RANGE:
+			voiced[ranked[j][1]] = true
+	var ri := -1
 	for r in rigs:
+		ri += 1
 		var a = r["ai"]
 		var kart: KartPhysics = a.kart
 		var node: Node3D = r["node"]
@@ -201,7 +216,7 @@ func update(delta: float) -> void:
 				r["driver"].update(delta, kart, sw)
 		var v = r["voice"]
 		if v != null:
-			v.muted = d > 140.0 or (game.engine_sound != null and game.engine_sound.muted)
+			v.muted = not voiced.has(ri) or (game.engine_sound != null and game.engine_sound.muted)
 			v.volume = 0.5 * float(GameSettingsRef.values["vol_engine"]) / 10.0
 			var vel3 := Vector3(kart.velocity.x, 0.0, kart.velocity.y)
 			v.update(kart, node.position, vel3, cam_pos, cam_vel)
