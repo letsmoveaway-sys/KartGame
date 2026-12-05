@@ -10,6 +10,7 @@ const REAL_LENGTH := {
 	"kart_warden_law": 1100.0,   # KartDirectory map 1094 m; the 1200 m published figure is nominal
 	"kart_whilton_mill": 1049.0,   # onboard lap time x speed says 1020-1050 m; the published 1190-1200 m is nominal
 	"kart_pfi": 1382.0,
+	"kart_daytona_tamworth": 975.0,   # KartDirectory map 975 m, published 1000
 	"kart_rowrah": 1012.0,       # KartDirectory map 1008 m, published 1030
 	"kart_glan_y_gors": 995.0,   # KartDirectory map 999 m, the 1100 m published figure is nominal
 	"kart_three_sisters_junior": 685.0,

@@ -1,0 +1,40 @@
+{
+ "description": "Daytona Tamworth GP circuit as ordered OSM node slices (from kart_daytona_tamworth_layouts.json, GP_circuit)",
+ "ways_in_order": [
+  {
+   "way": 135337248,
+   "node_index_slice": [
+    14,
+    72
+   ]
+  },
+  {
+   "way": 135337248,
+   "node_index_slice": [
+    1,
+    9
+   ]
+  },
+  {
+   "way": 341617192,
+   "node_index_slice": [
+    1,
+    12
+   ]
+  },
+  {
+   "way": 341617188,
+   "node_index_slice": [
+    8,
+    72
+   ]
+  },
+  {
+   "way": 341617189,
+   "node_index_slice": [
+    1,
+    9
+   ]
+  }
+ ]
+}
