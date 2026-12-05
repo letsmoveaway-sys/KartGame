@@ -46,7 +46,7 @@ def main():
     a = ap.parse_args()
     W, xy = load(a)
     P = {i: dens([xy(n) for n in w["nodes"]]) for i, w in W.items()}
-    from PIL import Image; im = np.asarray(Image.open(a.map).convert('RGBA'), float) / 255.0; al = im[:, :, 3] > 0.5 if im.shape[2] == 4 else np.ones(im.shape[:2], bool); g = im[:, :, :3].mean(axis=2)
+    from PIL import Image; im = np.asarray(Image.open(a.map).convert('RGBA'), float) / 255.0; g = im[:, :, :3].mean(axis=2); al = (im[:, :, 3] > 0.5) & (g < 0.92)  # transparent or white background = empty
     blk = np.argwhere(al & (g < 0.2)); gry = np.argwhere(al & (g >= 0.2))
     K = np.c_[blk[:, 1], -blk[:, 0]].astype(float); Kg = np.c_[gry[:, 1], -gry[:, 0]].astype(float); Kall = np.vstack([K, Kg])
     tree = cKDTree(Kall); tb = cKDTree(K); tg = cKDTree(Kg) if len(Kg) else None
