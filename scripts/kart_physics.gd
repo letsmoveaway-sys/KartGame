@@ -21,6 +21,12 @@ var steer_margin := 1.0         # multiple of tyre peak slip angle allowed on to
 var steer_rate_speed_k := 12.0  # slows steering rate with speed (0 = constant); stops spins on quick left-right changes
 var analog_input := false       # set by DriveSession when a pad or wheel is in use: smooth input needs less rate limiting
 var analog_steer_k_scale := 0.5 # steer_rate_speed_k is multiplied by this for analogue input (keyboard weave test unchanged)
+# Flick steering (Dan's son, 2026-12-05: "steering speed is way too slow when going fast, I want to flick it in"). The
+# speed-sensitive slowdown above cut the rate to 0.1-0.5 rad/s at 90 km/h, so reaching the assist's lock took 0.4-1.5 s.
+# The lock itself is already limited by steer_assist at speed, so this floor is expressed in time to reach that lock: a
+# stick or wheel gets there in 0.10 s, the keys in 0.18 s, at any speed. Only applies with the steering assist on.
+var steer_flick_time_analog := 0.10
+var steer_flick_time_keys := 0.18
 
 # --- Drivetrain: Junior Max, direct drive, centrifugal clutch (placeholders) ---
 var wheel_radius := 0.14        # m
@@ -166,6 +172,8 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 		steer_limit = minf(steer_max, wheelbase * front_tyre.mu * surface_mu * mu_front_scale * g / (vv * vv) + steer_margin * front_tyre.peak_slip())
 	var rate_k := steer_rate_speed_k * (analog_steer_k_scale if analog_input else 1.0)
 	var rate := steer_rate / (1.0 + rate_k * maxf(0.0, absf(vx) - 8.0) / 10.0)
+	if steer_assist:
+		rate = maxf(rate, steer_limit / (steer_flick_time_analog if analog_input else steer_flick_time_keys))
 	steer = move_toward(steer, steer_input * steer_limit, rate * dt)
 
 	# Slip angles. v_ref floor avoids the singularity at standstill.

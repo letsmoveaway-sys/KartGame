@@ -17,8 +17,8 @@ const PEDAL_DEADZONE := 0.04
 # Speed-sensitive steering curve: out = sign * |in|^expo * gain. Low speed is near linear for easy parking-lot
 # control; at speed a higher exponent gives fine control around centre, where a stick wobble would otherwise spin the kart.
 const STEER_EXPO_LOW := 1.2
-const STEER_EXPO_HIGH := 1.8
-const STEER_GAIN_HIGH := 0.9                 # full stick at STEER_CURVE_SPEED asks for this fraction of the lock
+const STEER_EXPO_HIGH := 1.4                 # was 1.8: a flick at speed needs the mid-stick to count
+const STEER_GAIN_HIGH := 1.0                 # full stick at STEER_CURVE_SPEED asks for this fraction of the lock (was 0.9)
 const STEER_CURVE_SPEED := 28.0              # m/s (about 100 km/h) at which the "high" values apply
 const PEDAL_EXPO := 1.0                      # above 1 = softer start to throttle and brake
 const PAD_ACTIVE_THRESHOLD := 0.02           # shaped pad value above this counts as "using the pad" on the HUD
@@ -33,10 +33,12 @@ const RacingLine := preload("res://scripts/racing_line.gd")
 const AIDriver := preload("res://scripts/ai_driver.gd")
 # ---- Elevation (B7) ----
 const ELEVATION_PHYSICS := true   # gravity along the track slope (does nothing while the track is flat)
-# The only elevation data so far is the 2022 Environment Agency LiDAR, which probably predates the circuit and has
-# earthwork steps in it (see the "trust" note in the file), so it is OFF. Set true to try it on Silverstone GP.
-const LIDAR_ELEVATION := false
-const LIDAR_PATH := "res://data/tracks/kart_silverstone_gp.lidar2022.json"
+# Silverstone GP uses an ESTIMATED profile: the Environment Agency LiDAR (flown 2019, before the circuit was built)
+# with the old events-stage mound taken out, as the planning documents for WNS/2022/1517/MAF describe, and the real
+# dip under the old Bridge corner kept. About 3.8 m between highest and lowest point. Not an as-built survey (see the
+# "trust" note in the file). The raw LiDAR version is kart_silverstone_gp.lidar2022.json. Set false for a flat track.
+const LIDAR_ELEVATION := true
+const LIDAR_PATH := "res://data/tracks/kart_silverstone_gp.planning2022.json"
 const WALL_OFFSET := 2.5        # tyre wall distance beyond the track edge, m (3D view draws walls here)
 const WALL_RESTITUTION := 0.15  # tyre walls are soft: little bounce
 const WALL_FRICTION := 0.35     # tangential impulse as a fraction of the normal impulse
@@ -65,10 +67,12 @@ const HIT_COOLDOWN := 0.25      # s before another hit counts as a new impact (t
 # ---- Surfaces (C11) ----
 # One row per TrackData.SURF_*: tarmac, low kerb, raised kerb, painted run-off, gravel, grass.
 const SURFACE_NAMES := ["tarmac", "kerb", "raised kerb", "run-off", "gravel", "grass"]
-const SURFACE_MU := [1.0, 0.97, 0.92, 0.90, 0.55, 0.60]          # grip multiplier
-const SURFACE_DRAG0 := [0.0, 0.004, 0.008, 0.004, 0.12, 0.05]    # drag as a fraction of the kart's weight
-const SURFACE_DRAG1 := [0.0, 0.0, 0.0, 0.0, 0.010, 0.006]        # extra drag per m/s of speed
-const SURFACE_RUMBLE := [0.0, 0.35, 1.0, 0.10, 0.70, 0.30]       # how much the surface shakes the kart and sounds
+# Kerbs and run-off were too soft (Dan's son, 2026-12-05): run-off is now a rippled strip that shakes the kart and slows it
+# (about 0.2 g at 20 m/s, gravel is about 0.3 g); raised kerbs bite harder.
+const SURFACE_MU := [1.0, 0.95, 0.88, 0.80, 0.55, 0.60]          # grip multiplier
+const SURFACE_DRAG0 := [0.0, 0.010, 0.050, 0.060, 0.12, 0.05]    # drag as a fraction of the kart's weight
+const SURFACE_DRAG1 := [0.0, 0.0, 0.002, 0.006, 0.010, 0.006]    # extra drag per m/s of speed
+const SURFACE_RUMBLE := [0.0, 0.50, 1.0, 0.60, 0.70, 0.30]       # how much the surface shakes the kart and sounds
 # Dirt on the tyres: picked up per metre driven on loose surfaces, worn off per metre on hard ones, costs grip.
 const DIRT_PICKUP := [0.0, 0.0, 0.0, 0.0, 0.08, 0.04]
 const DIRT_CLEAN_PER_M := 0.001     # 1000 m (about three quarters of a Silverstone GP lap) to clean fully
@@ -79,9 +83,19 @@ const DIRT_GRIP_LOSS := 0.25        # grip lost at full dirt
 # of the ramp's vertical speed (ground rise per second), then flies ballistically. A wheel off the ground carries no
 # load, so the axle loses grip while it is up; lifting both wheels of one side puts the kart on two wheels.
 const WHEEL_Y := 0.55               # wheel contact patch lateral offset from the centreline, m
-const KERB_HOP_GAIN := 0.30         # corner's upward speed as a fraction of the ground's rise speed under the wheel
-const KERB_UNLOAD_LIFT := 0.03      # a wheel lifted this far (m) is carrying no load at all
-const KERB_YAW_KICK := 0.10         # rad/s of yaw per m/s of upward wheel speed (the climbing side is slowed)
+const KERB_HOP_GAIN := 0.40         # corner's upward speed as a fraction of the ground's rise speed under the wheel (was 0.30)
+const KERB_HOP_VMAX := 1.6          # cap on the upward speed one strike can give, m/s (hop of about 0.13 m)
+const KERB_UNLOAD_LIFT := 0.015     # a wheel lifted this far (m) is carrying no load at all (was 0.03)
+const KERB_YAW_KICK := 0.25         # rad/s of yaw per m/s of upward wheel speed (the climbing side is slowed) (was 0.10)
+const KERB_SLOW_PER_M := 0.5        # fraction of the kart's speed scrubbed per metre of kerb a wheel climbs (a 6.5 cm kerb: 3% a wheel)
+const KERB_UPSET_HEIGHT := 0.06     # kerb height under a wheel (m) that counts as a full upset
+const KERB_UPSET_GRIP := 0.18       # both axles lose this much grip at a full upset (it also lingers for a moment)...
+const KERB_UPSET_TAU := 0.30        # ...fading over about this many seconds
+const KERB_SHAKE := 0.35            # camera shake given by a full-strength strike (0..1, same scale as wall hits)
+# Run-off ripples: small bumps along the strip, felt as little hops and rumble (no kerb thump).
+const RUNOFF_BUMP_H := 0.012        # m
+const RUNOFF_BUMP_PITCH := 0.32     # m between bumps
+const RUNOFF_HOP_GAIN := 0.25
 const TIP_LIFT := 0.07              # both wheels of one side lifted this far (m) = on two wheels
 const TWO_WHEEL_UNLOAD := 0.5       # extra grip lost on both axles while on two wheels
 const HOP_BOUNCE := 0.15            # landing restitution
@@ -117,6 +131,7 @@ var hop_roll := 0.0         # rad, + = right side up (for the 3D view)
 var two_wheel := 0          # -1 left side up, +1 right side up, 0 all four down
 var kerb_hit_serial := 0    # counts kerb strikes (the sound listens)
 var kerb_hit_strength := 0.0   # upward wheel speed of the last strike, m/s
+var kerb_upset := 0.0          # 0..1, grip lost to the last kerb strike, fades over KERB_UPSET_TAU
 var _wheel_h := [0.0, 0.0, 0.0, 0.0]        # kerb height under each wheel last tick
 
 # Wall contact (C9). Feedback values for the 3D view and the sound.
@@ -356,7 +371,7 @@ func step(delta: float, steer: float, throttle: float, brake: float) -> void:
 	var q := track.query(kart.position)
 	track_s = q["s"]
 	track_lateral = q["lateral"]
-	on_grass = (not arena) and absf(track_lateral) > track.width * 0.5   # off the tarmac (kerb, run-off, gravel)
+	on_grass = (not arena) and absf(track_lateral) > track.half_at_s(track_s)   # off the tarmac (kerb, run-off, gravel)
 	if has_elev and not arena:
 		ground_y = track.height_at_s(track_s)
 		track_slope = track.slope_at_s(track_s)
@@ -399,6 +414,7 @@ func reset_surface_state() -> void:
 	hop_lift = 0.0
 	hop_roll = 0.0
 	two_wheel = 0
+	kerb_upset = 0.0
 	kart.mu_front_scale = 1.0
 	kart.mu_rear_scale = 1.0
 	kart.unload_front = 0.0
@@ -425,6 +441,9 @@ func _update_wheels(delta: float, q: Dictionary) -> void:
 	var d0 := 0.0
 	var d1 := 0.0
 	var rum := 0.0
+	var strike_slow := 0.0
+	var upset := 0.0
+	var shake_in := 0.0
 	var surfs := []
 	for w in 4:
 		var off: Vector2 = fwd * float(xs[w]) + right * float(ys[w])
@@ -444,21 +463,32 @@ func _update_wheels(delta: float, q: Dictionary) -> void:
 		d1 += float(SURFACE_DRAG1[surf])
 		rum = maxf(rum, float(SURFACE_RUMBLE[surf]))
 		# Kerb height under this wheel, and how fast the ground is rising under it.
+		var is_kerb := surf == TrackData.SURF_KERB_FLAT or surf == TrackData.SURF_KERB_RAISED
 		var h := 0.0
-		if surf == TrackData.SURF_KERB_FLAT or surf == TrackData.SURF_KERB_RAISED:
-			h = track.kerb_height(1.0 if lat >= 0.0 else -1.0, sw, absf(lat) - track.width * 0.5)
+		if is_kerb:
+			h = track.kerb_height(1.0 if lat >= 0.0 else -1.0, sw, absf(lat) - track.half_at_s(sw))
+		elif surf == TrackData.SURF_RUNOFF:
+			h = RUNOFF_BUMP_H * absf(fposmod(sw, RUNOFF_BUMP_PITCH) / RUNOFF_BUMP_PITCH * 2.0 - 1.0)   # rippled strip
 		var dh := h - float(_wheel_h[w])
 		_wheel_h[w] = h
+		if is_kerb:
+			upset = maxf(upset, clampf(h / KERB_UPSET_HEIGHT, 0.0, 1.0))
 		var lift: float = wheel_lift[w]
 		var lv: float = wheel_lift_v[w]
 		if dh > 0.0 and delta > 0.0:
-			var vz := KERB_HOP_GAIN * dh / delta
-			if vz > lv:
-				lv = vz
-				if vz > 0.2:
-					kick += signf(float(ys[w])) * vz
-					kerb_hit_serial += 1
-					kerb_hit_strength = vz
+			if is_kerb:
+				var vz := minf(KERB_HOP_GAIN * dh / delta, KERB_HOP_VMAX)
+				if vz > lv:
+					lv = vz
+					if vz > 0.2:
+						var strength := vz / KERB_HOP_VMAX
+						kick += signf(float(ys[w])) * vz
+						kerb_hit_serial += 1
+						kerb_hit_strength = vz
+						shake_in = maxf(shake_in, strength)
+				strike_slow += KERB_SLOW_PER_M * dh   # per metre climbed, so a slow shallow entry costs the same as a fast one
+			else:
+				lv = maxf(lv, minf(RUNOFF_HOP_GAIN * dh / delta, 0.6))
 		lv -= 9.81 * delta
 		lift += lv * delta
 		if lift <= 0.0:
@@ -466,8 +496,14 @@ func _update_wheels(delta: float, q: Dictionary) -> void:
 			lv = -lv * HOP_BOUNCE if lv < -0.3 else 0.0
 		wheel_lift[w] = lift
 		wheel_lift_v[w] = lv
-	kart.mu_front_scale = mu_sum_f * 0.5 * (1.0 - DIRT_GRIP_LOSS * tyre_dirt)
-	kart.mu_rear_scale = mu_sum_r * 0.5 * (1.0 - DIRT_GRIP_LOSS * tyre_dirt)
+	# A kerb strike scrubs speed, shakes the camera and leaves both axles unsettled for a moment.
+	if strike_slow > 0.0:
+		kart.velocity *= 1.0 - minf(strike_slow, 0.08)
+	kerb_upset = maxf(kerb_upset * exp(-delta / KERB_UPSET_TAU), upset)
+	shake = maxf(shake, KERB_SHAKE * shake_in)
+	var upset_scale := 1.0 - KERB_UPSET_GRIP * kerb_upset
+	kart.mu_front_scale = mu_sum_f * 0.5 * (1.0 - DIRT_GRIP_LOSS * tyre_dirt) * upset_scale
+	kart.mu_rear_scale = mu_sum_r * 0.5 * (1.0 - DIRT_GRIP_LOSS * tyre_dirt) * upset_scale
 	kart.surf_drag0 = d0 * 0.25
 	kart.surf_drag1 = d1 * 0.25
 	if kick != 0.0:
@@ -515,12 +551,13 @@ func update_dirt(dist: float, surfs: Array) -> void:
 ## Feedback for the 3D view and the sound: wall_contact, wall_scrape, wall_deflection, impact_serial, last_impact,
 ## last_impact_hard, shake, jolt_dir.
 func _collide_walls(delta: float) -> void:
-	var limit := track.width * 0.5 + WALL_OFFSET
+	var q0 := track.query(kart.position)
+	var limit := track.half_at_s(q0["s"]) + WALL_OFFSET
 	var was_touching := wall_contact
 	wall_contact = false
 	wall_scrape = 0.0
 	wall_deflection = 0.0
-	if absf(track.query(kart.position)["lateral"]) < limit - 1.3:
+	if absf(q0["lateral"]) < limit - 1.3:
 		return   # nowhere near a wall: skip the corner tests
 	var cfg: Dictionary = WALL_TYPES.get(track.wall_type, WALL_TYPES["tyres"])
 	var soft: bool = cfg["soft"]
@@ -547,7 +584,7 @@ func _collide_walls(delta: float) -> void:
 			if dist < 0.001:
 				continue
 			var n := -off / dist                                       # wall normal, pointing back at the track
-			var pen := dist - limit
+			var pen := dist - (track.half_at_s(q["s"]) + WALL_OFFSET)
 			var vn := (kart.velocity + Vector2(-kart.yaw_rate * r.y, kart.yaw_rate * r.x)).dot(n)
 			var pred := pen + maxf(-vn, 0.0) * delta
 			cands.append([r, n, pen, pred])

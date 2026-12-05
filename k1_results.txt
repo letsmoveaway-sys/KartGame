@@ -1,0 +1,53 @@
+Using: C:\Users\Danar\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe 
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+-- racing line
+PASS  line loads from data/lines/kart_silverstone_gp.line.json   (file)
+PASS  line stays inside the track (centre at most 3.0 m from the centreline)   (worst 3.00 m)
+   line 1323 m (centreline 1373 m), 662 points, tightest radius 5.2 m
+PASS  line is shorter than the centreline
+   plan (balanced): 98.8 s, 26-88 km/h, limits 1.00 g cornering / 0.85 g braking; full-throttle accel 1.85 m/s2 at 10 m/s, 0.97 at 22
+PASS  plan lap is a sane number (80-110 s on today's track and physics)   (98.8 s)
+PASS  full-throttle accel matches the video calibration (1.4-2.0 m/s2 at 10 m/s)   (1.85)
+   fallback solver: 1320 m, plan 95.5 s, 230 ms
+PASS  fallback line stays inside the track   (worst 3.00 m)
+FAIL  fallback plan within 3% of the exact line's plan   (95.5 vs 98.8 s)
+-- AI laps, balanced
+   laps 103.98, 98.16, 98.16 s (lap 1 from a standing start), plan 98.8 s; tracking error max 0.48 m; speed 25-88 km/h
+   wheels on kerbs 0.3 s, off the tarmac 0.0 s, kerb strikes 6, wall hits 0, max rear slip 4.3 deg, spins 0
+PASS  balanced: completes 3 laps   (3)
+PASS  balanced: no wall hits   (0)
+PASS  balanced: never on run-off, gravel or grass   (0.00 s)
+PASS  balanced: no spins (rear slip under 25 deg)   (max 4.3 deg)
+PASS  balanced: stays on the line (tracking error under 1.0 m)   (0.48 m)
+PASS  balanced: wheels on kerbs under 1 s a lap   (0.11 s/lap)
+PASS  balanced: flying lap within 3% of the plan   (98.16 vs 98.78 s)
+PASS  balanced: consistent: laps 2 and 3 within 0.3 s   (98.16 / 98.16)
+   vs the Club100 video lap 72.0 s: +26.2 s (+36%). Gap is track geometry (D2) and grip (C14), not the AI.
+   avg km/h per 100 m, AI/video: 0:80/89 100:42/66 200:47/69 300:53/71 400:46/78 500:44/64 600:55/74 700:57/70 800:39/58 900:48/71 1000:38/52 1100:40/55 1200:45/63 1300:74/85
+   lap trace written: res://data/laps/ai_balanced_kart_silverstone_gp.csv (11779 rows)
+-- AI laps, forgiving
+   laps 105.78, 100.02, 100.02 s (lap 1 from a standing start), plan 100.4 s; tracking error max 0.44 m; speed 24-88 km/h
+   wheels on kerbs 0.0 s, off the tarmac 0.0 s, kerb strikes 0, wall hits 0, max rear slip 3.3 deg, spins 0
+PASS  forgiving: completes 3 laps   (3)
+PASS  forgiving: no wall hits   (0)
+PASS  forgiving: never on run-off, gravel or grass   (0.00 s)
+PASS  forgiving: no spins (rear slip under 25 deg)   (max 3.3 deg)
+-- AI laps, lively
+   laps 102.26, 96.39, 96.39 s (lap 1 from a standing start), plan 97.3 s; tracking error max 0.57 m; speed 25-88 km/h
+   wheels on kerbs 0.8 s, off the tarmac 0.0 s, kerb strikes 6, wall hits 0, max rear slip 8.2 deg, spins 0
+PASS  lively: completes 3 laps   (3)
+PASS  lively: no wall hits   (0)
+PASS  lively: never on run-off, gravel or grass   (0.00 s)
+PASS  lively: no spins (rear slip under 25 deg)   (max 8.2 deg)
+-- determinism
+PASS  two identical AI runs give the same lap times   ([103.975000000029, 98.1583333333575] vs [103.975000000029, 98.1583333333575, 98.1583333333575])
+-- F8 toggle
+PASS  set_ai(true) works on Silverstone GP
+PASS  HUD says the AI is driving
+PASS  set_ai(false) hands the kart back
+PASS  the AI also builds a line on the test circuit (fallback solver if no line file)   (solved)
+PASS  no AI in the open arena
+== 29 checks, 1 failed ==
+SOME FAILED
+(28.9 s)

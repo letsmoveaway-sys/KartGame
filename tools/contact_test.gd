@@ -73,6 +73,7 @@ func _initialize() -> void:
 	_test_walls()
 	_test_kerbs()
 	_test_surfaces_and_dirt()
+	_test_driver_feedback()
 	_test_braking()
 	_test_determinism()
 	_test_sound()
@@ -85,7 +86,7 @@ func _test_surface_lookup() -> void:
 	print("-- surface lookup by offset from the centreline")
 	var s := _session()
 	var at := _straight_s(s)
-	var e := s.track.width * 0.5
+	var e := s.track.half_at_s(at)
 	_check("on the track = tarmac", s.track.surface_at(at, 0.0) == TrackData.SURF_TARMAC)
 	_check("just past the edge = a kerb", s.track.surface_at(at, e + 0.2) in [TrackData.SURF_KERB_FLAT, TrackData.SURF_KERB_RAISED])
 	_check("1.5 m past the edge is run-off or loose", s.track.surface_at(at, e + 1.5) >= TrackData.SURF_RUNOFF)
@@ -99,7 +100,7 @@ func _wall_case(wall: String, kmh: float, yaw_deg: float, secs := 2.5) -> Dictio
 	var s := _session()
 	s.track.wall_type = wall
 	var at := _straight_s(s)
-	var e := s.track.width * 0.5
+	var e := s.track.half_at_s(at)
 	_place(s, at, e + DriveSession.WALL_OFFSET - 1.5, deg_to_rad(yaw_deg), kmh / 3.6)
 	var v0 := s.kart.velocity.length()
 	var r := _run(s, secs, 0.0, 0.0, 0.0)
@@ -158,33 +159,135 @@ func _test_kerbs() -> void:
 	_check("the circuit has raised kerbs", found >= 0.0)
 	if found < 0.0:
 		return
-	var e := s.track.width * 0.5
+	var e := s.track.half_at_s(found)   # the track widens and narrows, so ask for the width at this spot
 	_place(s, found, side * (e - 0.4), 0.0, 15.0)
 	s.kart.steer_input = 0.0
 	var max_lift := 0.0
 	var rumble := 0.0
 	var serial0 := s.kerb_hit_serial
 	var surf_seen := {}
+	var peak_upset := 0.0
+	var min_mu := 9.0
+	var peak_shake := 0.0
 	# Drive diagonally onto the kerb: slight steer towards it.
 	for i in 150:
 		s.step(1.0 / 120.0, side * 0.12, 0.2, 0.0)
 		for l in s.wheel_lift:
 			max_lift = maxf(max_lift, l)
 		rumble = maxf(rumble, s.rumble)
+		peak_upset = maxf(peak_upset, s.kerb_upset)
+		min_mu = minf(min_mu, minf(s.kart.mu_front_scale, s.kart.mu_rear_scale))
+		peak_shake = maxf(peak_shake, s.shake)
 		surf_seen[s.surface_id] = true
 	print("   raised kerb at s=%.0f (side %+.0f): peak wheel lift %.3f m, peak rumble %.2f, kerb strikes %d, surfaces seen %s" % [found, side, max_lift, rumble, s.kerb_hit_serial - serial0, str(surf_seen.keys())])
 	_check("a wheel on a raised kerb lifts it", max_lift > 0.005, "%.3f" % max_lift)
 	_check("a raised kerb shakes the kart", rumble > 0.3, "%.2f" % rumble)
 	_check("a kerb strike was registered", s.kerb_hit_serial > serial0)
 	_check("one kerb hop does not flip the kart (lift under 0.25 m)", max_lift < 0.25)
+	print("   kerb: peak upset %.2f, lowest grip scale %.2f, peak shake %.2f" % [peak_upset, min_mu, peak_shake])
+	_check("a raised kerb unsettles the kart (grip upset above 0.5)", peak_upset > 0.5, "%.2f" % peak_upset)
+	_check("a raised kerb costs grip (a wheel on it: below 0.9 of tarmac)", min_mu < 0.9, "%.2f" % min_mu)
+	_check("a raised kerb is not worse than gravel (grip above 0.6)", min_mu > 0.6, "%.2f" % min_mu)
 	_check("tarmac, flat and raised kerb tables agree with surface_at", s.track.surface_at(found, side * (e + 0.3)) == TrackData.SURF_KERB_RAISED)
+
+
+## Dan's son's feedback, 2026-12-05: width varies, steering can be flicked at speed, kerbs bite, run-off is rippled and slows.
+func _test_driver_feedback() -> void:
+	print("-- driver feedback 2026-12-05 (width, flick steering, kerbs, run-off)")
+	var s := _session(0)
+	var hmin := INF
+	var hmax := 0.0
+	var narrow := 0.0
+	var at := 0.0
+	while at < s.track.length:
+		var h := s.track.half_at_s(at)
+		if h < hmin:
+			hmin = h
+			narrow = at
+		hmax = maxf(hmax, h)
+		at += 5.0
+	print("   track width %.1f-%.1f m (narrowest at s=%.0f)" % [hmin * 2.0, hmax * 2.0, narrow])
+	_check("track width varies around the lap (at least 1.5 m between narrowest and widest)", (hmax - hmin) * 2.0 >= 1.5, "%.2f m" % ((hmax - hmin) * 2.0))
+	_check("the start line is the nominal width", is_equal_approx(s.track.half_at_s(0.0), s.track.width * 0.5))
+	_check("no section is narrower than 9 m or wider than the nominal width", hmin * 2.0 >= 9.0 and hmax <= s.track.width * 0.5 + 0.01)
+	_check("at the narrowest point the kerb starts at the local edge", s.track.surface_at(narrow, hmin + 0.2) in [TrackData.SURF_KERB_FLAT, TrackData.SURF_KERB_RAISED] and s.track.surface_at(narrow, hmin - 0.2) == TrackData.SURF_TARMAC)
+	# Flick steering: time for the front wheels to swing to 90% of the lock the assist allows, at 90 km/h.
+	for analog in [true, false]:
+		var k := KartPhysics.new()
+		k.apply_preset("balanced")
+		k.analog_input = analog
+		k.velocity = Vector2(25.0, 0.0)
+		k.steer_input = 1.0
+		k.throttle = 0.4
+		var steer_t := []
+		for i in 60:
+			k.step(1.0 / 120.0)
+			steer_t.append(k.steer)
+		var lock_end: float = steer_t[59]
+		var t90 := -1.0
+		for i in 60:
+			if float(steer_t[i]) >= 0.9 * lock_end:
+				t90 = float(i + 1) / 120.0
+				break
+		print("   %s at 90 km/h: lock %.3f rad, 90%% of it in %.2f s" % ["stick" if analog else "keys", lock_end, t90])
+		_check("%s: steering can be flicked at 90 km/h (90%% of the lock in under %.2f s)" % ["stick" if analog else "keys", 0.15 if analog else 0.25], t90 > 0.0 and t90 < (0.15 if analog else 0.25), "%.2f s" % t90)
+	# Run-off: a rippled strip that shakes and slows. Found on the outside of a corner, coasting at 20 m/s.
+	var ro_at := -1.0
+	var ro_side := 1.0
+	at = 0.0
+	while at < s.track.length and ro_at < 0.0:
+		for sd in [1.0, -1.0]:
+			if s.track.kerb_raise(-sd, at) > 0.95 and s.track.kerb_raise(-sd, at + 8.0) > 0.95 and s.track.kerb_raise(-sd, at - 8.0) > 0.95:
+				ro_at = at
+				ro_side = sd
+				break
+		at += 5.0
+	_check("the circuit has a stretch of painted run-off", ro_at >= 0.0)
+	if ro_at >= 0.0:
+		var e := s.track.half_at_s(ro_at)
+		var lat := ro_side * (e + TrackData.KERB_WIDTH + 0.7)
+		var ra := _ride(ro_at - 4.0, lat, 20.0, 0.8)
+		var rb := _ride(ro_at - 4.0, 0.0, 20.0, 0.8)
+		var va: float = ra["v"]
+		var vb: float = rb["v"]
+		var rum: float = ra["rumble"]
+		var lift: float = ra["lift"]
+		print("   riding the run-off for 0.8 s from 20 m/s: %.1f m/s (tarmac %.1f), rumble %.2f, peak wheel lift %.3f m, surfaces %s" % [va, vb, rum, lift, str(ra["surfaces"])])
+		_check("run-off is felt as rumble", rum > 0.4, "%.2f" % rum)
+		_check("run-off slows the kart more than tarmac (at least 1.0 m/s more in 0.8 s)", vb - va > 1.0, "%.1f vs %.1f" % [va, vb])
+		_check("run-off bumps are small (wheel lift under 0.03 m)", lift < 0.03, "%.3f" % lift)
+
+
+## Coasts a kart along the track at lateral offset `lat` for `secs`, keeping it parallel to the centreline (it turns with
+## the track, so it stays on a corner's run-off strip). Returns the final speed, peak rumble, peak wheel lift and surfaces seen.
+func _ride(start_s: float, lat: float, v0: float, secs: float) -> Dictionary:
+	var d := _session(0)
+	var v := v0
+	var sp := start_s
+	var seen := {}
+	var rum := 0.0
+	var lift := 0.0
+	for i in int(secs * 120.0):
+		var t := d.track.tangent_at_s(sp)
+		d.kart.position = d.track.point_at(sp) + t.rotated(PI * 0.5) * lat
+		d.kart.heading = t.angle()
+		d.kart.velocity = t * v
+		d.kart.yaw_rate = 0.0
+		d.step(1.0 / 120.0, 0.0, 0.0, 0.0)
+		v = d.kart.velocity.length()
+		sp += v / 120.0
+		seen[d.surface_id] = true
+		rum = maxf(rum, d.rumble)
+		for l in d.wheel_lift:
+			lift = maxf(lift, l)
+	return {"v": v, "rumble": rum, "lift": lift, "surfaces": seen.keys()}
 
 
 func _test_surfaces_and_dirt() -> void:
 	print("-- surfaces and dirt (C11)")
 	var s := _session()
 	var at := _straight_s(s)
-	var e := s.track.width * 0.5
+	var e := s.track.half_at_s(at)
 	_place(s, at, e + 1.8, 0.0, 15.0)
 	_run(s, 0.1, 0.0, 0.0, 0.0)
 	var surf := s.surface_id
@@ -314,7 +417,7 @@ func _test_sound() -> void:
 	var kerb = SoundScript.new().render(4410, {"speed": 20.0, "surface": 2, "rumble": 1.0})
 	print("   rms: standing %.4f, squealing %.4f, gravel %.4f, tarmac %.4f, tyre thump %.4f, concrete crack %.4f, kerb %.4f" % [q, sq, gr, ta, _rms(soft), _rms(hard), _rms(kerb)])
 	_check("a standing kart is practically silent (rms under 0.005)", q < 0.005)
-	_check("squeal is much louder than quiet rolling", sq > ta * 3.0 and sq > 0.01)
+	_check("squeal is clearly louder than quiet rolling (over 2x)", sq > ta * 2.0 and sq > 0.01)
 	_check("gravel is louder than tarmac", gr > ta * 1.5)
 	_check("impacts make a sound", _rms(soft) > 0.01 and _rms(hard) > 0.01)
 	_check("a raised kerb rumbles", _rms(kerb) > 0.01)

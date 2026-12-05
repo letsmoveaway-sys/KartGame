@@ -1,12 +1,13 @@
 class_name TrackData
 extends RefCounted
 ## Track in a simple standard format: closed centreline + width + elevation.
-## JSON: {"name": str, "width_m": float, "centreline": [[x, y, elevation], ...]}
+## JSON: {"name": str, "width_m": float, "widths": [float, ...] (optional, one per centreline point), "centreline": [[x, y, elevation], ...]}
 ## x, y in metres (y down in the 2D prototype). Elevation is metres relative to the start point; all zeros = flat.
 ## Surface zones (kerbs, grass, tarmac variants) will be added as an extra array later.
 
 var track_name := ""
-var width := 8.0
+var width := 8.0                # nominal (widest) width, m. The scenery built around the start/finish straight uses it
+var half_widths := PackedFloat32Array()   # optional JSON key "widths": full width at each centreline point, stored as half widths. Empty = width everywhere
 var points := PackedVector2Array()
 var elevation := PackedFloat32Array()
 var seg_len := PackedFloat32Array()
@@ -37,6 +38,11 @@ func load_json(path: String) -> bool:
 		points.append(Vector2(p[0], p[1]))
 		elevation.append(p[2] if p.size() > 2 else 0.0)
 	_measure()
+	half_widths = PackedFloat32Array()
+	var wl = d.get("widths", null)
+	if typeof(wl) == TYPE_ARRAY and wl.size() == points.size():
+		for w in wl:
+			half_widths.append(float(w) * 0.5)
 	return points.size() >= 3
 
 
@@ -73,6 +79,22 @@ func query(p: Vector2) -> Dictionary:
 	var tab := points[(best_i + 1) % n] - points[best_i]
 	return {"s": best_s, "lateral": best_side * sqrt(best_d2), "seg": best_i,
 		"tangent": tab.normalized() if tab.length_squared() > 0.000001 else Vector2.RIGHT}
+
+
+## Half the tarmac width (m) at distance s along the lap: the track widens and narrows between the centreline points.
+func half_at_s(s: float) -> float:
+	var n := half_widths.size()
+	if n == 0 or length <= 0.0:
+		return width * 0.5
+	s = fposmod(s, length)
+	var i := clampi(cum.bsearch(s) - 1, 0, n - 1)
+	var t := clampf((s - cum[i]) / maxf(seg_len[i], 0.0001), 0.0, 1.0)
+	return lerpf(half_widths[i], half_widths[(i + 1) % n], t)
+
+
+## Same for a query() result you already have.
+func half_from_query(q: Dictionary) -> float:
+	return half_at_s(q["s"])
 
 
 ## Point on the centreline at distance s along the lap (wraps).
@@ -151,7 +173,7 @@ func height_from_query(q: Dictionary, wall_offset := 2.5) -> float:
 	var h := height_at_s(q["s"])
 	if h == 0.0:
 		return 0.0
-	var beyond := absf(q["lateral"]) - (width * 0.5 + wall_offset)
+	var beyond := absf(q["lateral"]) - (half_at_s(q["s"]) + wall_offset)
 	return h * clampf(1.0 - beyond / GROUND_FALLOFF, 0.0, 1.0)
 
 
@@ -165,8 +187,9 @@ const SURF_KERB_RAISED := 2     # raised red/white apex kerb with rumble ribs
 const SURF_RUNOFF := 3          # painted run-off on corner outsides
 const SURF_GRAVEL := 4
 const SURF_GRASS := 5
-const KERB_PROFILE := [Vector2(0.0, 0.0), Vector2(0.18, 0.034), Vector2(0.50, 0.038), Vector2(0.60, 0.0)]
-const KERB_WIDTH := 0.6
+# Raised kerb: a steep ramp up to 6.5 cm (was 3.8 cm: "silverstone has giant curbs and hitting them don't feel like anything").
+const KERB_PROFILE := [Vector2(0.0, 0.0), Vector2(0.15, 0.055), Vector2(0.60, 0.065), Vector2(0.90, 0.0)]
+const KERB_WIDTH := 0.9
 const KERB_FLAT_SCALE := 0.3
 const APEX_CURVATURE := 0.03
 const RUNOFF_WIDTH := 1.4
@@ -269,7 +292,7 @@ func kerb_height(side: float, s: float, d: float) -> float:
 ## `wall_offset` is the tyre wall distance beyond the tarmac edge (DriveSession.WALL_OFFSET).
 func surface_at(s: float, lateral: float, wall_offset := 2.5) -> int:
 	var side := 1.0 if lateral >= 0.0 else -1.0
-	var d := absf(lateral) - width * 0.5
+	var d := absf(lateral) - half_at_s(s)
 	if d <= 0.0:
 		return SURF_TARMAC
 	if d < KERB_WIDTH:

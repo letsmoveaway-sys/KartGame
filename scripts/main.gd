@@ -41,8 +41,9 @@ func _build_edges() -> void:
 	for i in n:
 		var tangent := (track.points[(i + 1) % n] - track.points[(i - 1 + n) % n]).normalized()
 		var normal := tangent.rotated(PI * 0.5)
-		left_edge.append(track.points[i] - normal * track.width * 0.5)
-		right_edge.append(track.points[i] + normal * track.width * 0.5)
+		var hw := track.half_widths[i] if i < track.half_widths.size() else track.width * 0.5
+		left_edge.append(track.points[i] - normal * hw)
+		right_edge.append(track.points[i] + normal * hw)
 
 
 func _physics_process(delta: float) -> void:

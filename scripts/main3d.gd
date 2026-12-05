@@ -96,6 +96,30 @@ var hidden_in_pov: Array[Node3D] = []   # helmet and torso: hidden in the driver
 
 var chase_heading := 0.0
 var chase_ready := false
+
+# M0c spring chase camera: critically damped springs set by half-life (frame-rate independent).
+const CAM_EFFECTS := true              # false = no spring lag, look-ahead, FOV kick or shake (rollback; also the VR setting, V1)
+const CAM_POS_HALFLIFE := 0.10         # s, sideways/forward position lag
+const CAM_HEIGHT_HALFLIFE := 0.22      # s, vertical lag (damped more, so kerb hops do not bounce the picture)
+const CAM_YAW_HALFLIFE := 0.20         # s, how slowly the camera swings round behind the kart
+const CAM_LOOK_AHEAD := 0.35           # s of travel the aim point moves ahead along the velocity (about 8 m at 80 km/h)
+const CAM_FOV_BASE := 72.0             # degrees, standing still (photoreal chase)
+const CAM_FOV_KICK := 9.0              # extra degrees at CAM_FOV_SPEED
+const CAM_FOV_SPEED := 28.0            # m/s (about 100 km/h)
+var cam_vel := Vector3.ZERO            # spring state: camera position velocity
+var cam_yaw_vel := 0.0                 # spring state: yaw rate
+var cam_look := Vector3.ZERO           # smoothed aim point
+var cam_look_vel := Vector3.ZERO
+var cam_fov := CAM_FOV_BASE
+
+# M0a contact shadows: soft dark decals under each tyre and the body, on the ground, fading as the kart lifts.
+const CONTACT_SHADOWS := true          # false = M0a off (rollback)
+const CS_LAYER := 1 << 19              # visual layer the kart meshes move to, so the decals never land on the kart
+const CS_TYRE_ALPHA := 0.75            # darkness under each tyre
+const CS_BODY_ALPHA := 0.45            # darkness of the larger patch under the body
+const CS_FADE_LIFT := 0.12             # m of lift at which a contact shadow has faded to about a third
+var cs_root := Node3D.new()            # follows the kart's position and yaw, but stays on the ground (no hop, roll or pitch)
+var cs_decals: Array = []              # [Decal, base alpha]
 var pitch := 0.0
 var roll := 0.0
 
@@ -110,6 +134,7 @@ func _ready() -> void:
 	_build_track()
 	_build_kart()
 	add_child(kart_node)
+	_build_contact_shadows()
 	cam.near = 0.1
 	cam.far = 2500.0
 	add_child(cam)
@@ -215,7 +240,14 @@ void sky() {
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.5
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 140.0
+	# M0a: shadows packed tighter near the camera so the kart's own shadow is sharp and touches the ground.
+	sun.directional_shadow_max_distance = 110.0
+	sun.directional_shadow_split_1 = 0.04
+	sun.directional_shadow_split_2 = 0.14
+	sun.directional_shadow_split_3 = 0.4
+	sun.shadow_normal_bias = 1.4
+	sun.shadow_bias = 0.03
+	RenderingServer.directional_shadow_atlas_set_size(4096, true)
 	sun_ref = sun
 	add_child(sun)
 
@@ -327,7 +359,7 @@ func _build_terrain() -> void:
 		for i in nx + 1:
 			var wp := Vector2(lo.x + i * cell, lo.y + j * cell)
 			var q := track.query(wp)
-			var under := clampf(1.0 - (absf(q["lateral"]) - edge) / 6.0, 0.0, 1.0)   # 1 inside the walls, 0 six metres beyond
+			var under := clampf(1.0 - (absf(q["lateral"]) - (track.half_from_query(q) + WALL_OFFSET)) / 6.0, 0.0, 1.0)   # 1 inside the walls, 0 six metres beyond
 			hts[j * (nx + 1) + i] = track.height_from_query(q, WALL_OFFSET) - 0.03 - 0.08 * under
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -459,14 +491,15 @@ func _build_tyre_walls(half: float) -> void:
 	var cols: Array[Color] = []
 	var cols_arc: Array[Color] = []
 	for side in [-1.0, 1.0]:
-		var d: float = (half + WALL_OFFSET + 0.26) * side
 		for i in count:
 			var sdist := float(i) * spacing
+			var hl := track.half_at_s(sdist)   # the track widens and narrows: the wall follows it
+			var d: float = (hl + WALL_OFFSET + 0.26) * side
 			var p := track.point_at(sdist)
 			var t := (track.point_at(sdist + 0.5) - track.point_at(sdist - 0.5)).normalized()
 			var nr := t.rotated(PI * 0.5)
 			var pos := p + nr * d
-			if absf(track.query(pos)["lateral"]) < half + 1.2:
+			if absf(track.query(pos)["lateral"]) < hl + 1.2:
 				continue
 			var white := (i / 14) % 6 == 0
 			var col := Color(0.88, 0.88, 0.86) if white else Color(0.05, 0.05, 0.05)
@@ -1214,7 +1247,8 @@ func _apply_quality() -> void:
 	var low := quality == 1
 	if sun_ref:
 		sun_ref.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if low else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-		sun_ref.directional_shadow_max_distance = 80.0 if low else 140.0
+		sun_ref.directional_shadow_max_distance = 70.0 if low else 110.0
+		RenderingServer.directional_shadow_atlas_set_size(2048 if low else 4096, true)
 	if env_ref:
 		env_ref.ssao_enabled = (style == 0) and not low
 		env_ref.glow_enabled = not low
@@ -1346,7 +1380,8 @@ func _yaw_facing(d: Vector2) -> float:
 
 ## True when a spot is clear of every part of the track by at least `margin` beyond the edge.
 func _clear_of_track(p: Vector2, margin: float) -> bool:
-	return absf(track.query(p)["lateral"]) > track.width * 0.5 + margin
+	var q := track.query(p)
+	return absf(q["lateral"]) > track.half_from_query(q) + margin
 
 
 ## Tall floodlights beside the track every ~70 m, alternating sides, as seen in the reference video.
@@ -1358,7 +1393,7 @@ func _build_lamps(half: float) -> void:
 		var f := _frame_at(s)
 		var side := 1.0 if k % 2 == 0 else -1.0
 		var nr: Vector2 = f[1]
-		var p2: Vector2 = f[0] + nr * (half + WALL_OFFSET + 3.0) * side
+		var p2: Vector2 = f[0] + nr * (track.half_at_s(s) + WALL_OFFSET + 3.0) * side
 		if _clear_of_track(p2, WALL_OFFSET + 1.5):
 			var base := Vector3(p2.x, 0.0, p2.y)
 			if have_model:
@@ -1434,7 +1469,7 @@ func _build_props(half: float) -> void:
 		if k < 0.01 and not board_meshes.is_empty():
 			# Straight: a pair of boards behind the tyre wall, on the outside of the lap's next bend.
 			var side := 1.0 if bi % 2 == 0 else -1.0
-			var bp := p + nr * (half + WALL_OFFSET + 1.1) * side
+			var bp := p + nr * (track.half_at_s(s) + WALL_OFFSET + 1.1) * side
 			if _clear_of_track(bp, WALL_OFFSET + 0.6):
 				var mi := MeshInstance3D.new()
 				mi.mesh = board_meshes[bi % board_meshes.size()]
@@ -1449,12 +1484,12 @@ func _build_props(half: float) -> void:
 			var turn_sign := signf(angle_difference((track.point_at(s) - track.point_at(s - 4.0)).angle(),
 				(track.point_at(s + 4.0) - track.point_at(s)).angle()))
 			var outside := -turn_sign if turn_sign != 0.0 else 1.0
-			var mp := p + nr * (half + WALL_OFFSET + 3.5) * outside
+			var mp := p + nr * (track.half_at_s(s) + WALL_OFFSET + 3.5) * outside
 			if _clear_of_track(mp, WALL_OFFSET + 2.0):
 				if _place(ASSETS + "props/marshal_post.glb", Vector3(mp.x, 0.0, mp.y), _yaw_facing(-nr * outside)):
 					last_marshal = s
 			for j in 2:
-				var cp := track.point_at(s + float(j) * 2.0) + nr * (half + 1.3) * -outside
+				var cp := track.point_at(s + float(j) * 2.0) + nr * (track.half_at_s(s) + 1.3) * -outside
 				if _clear_of_track(cp, 0.9):
 					_place(ASSETS + "props/cone.glb", Vector3(cp.x, 0.0, cp.y), randf() * TAU)
 		s += 6.0
@@ -1648,6 +1683,77 @@ func _build_box_kart() -> void:
 	_box(Vector3(0.05, 0.05, 1.2), Vector3(rx, 0.14, 0.0), Color(0.5, 0.5, 0.5), kart_node)  # rear axle
 
 
+## M0a: five soft decals (one per tyre, one under the body). Decals follow kerbs and run-off bumps,
+## and the kart's meshes are moved to CS_LAYER so the decals skip them.
+func _build_contact_shadows() -> void:
+	if not CONTACT_SHADOWS:
+		return
+	for mi in _meshes_under(kart_node):
+		mi.layers = CS_LAYER
+	var tex := _blob_texture()
+	var wb := kart.wheelbase
+	var fx := wb * kart.rear_weight_share
+	var rx := -wb * (1.0 - kart.rear_weight_share)
+	# [kart-local x, z, length (x), width (z), alpha]
+	var spots := [
+		[fx, 0.56, 0.36, 0.22, CS_TYRE_ALPHA], [fx, -0.56, 0.36, 0.22, CS_TYRE_ALPHA],
+		[rx, 0.62, 0.42, 0.32, CS_TYRE_ALPHA], [rx, -0.62, 0.42, 0.32, CS_TYRE_ALPHA],
+		[(fx + rx) * 0.5, 0.0, wb + 0.5, 1.25, CS_BODY_ALPHA]]
+	for sp in spots:
+		var d := Decal.new()
+		d.texture_albedo = tex
+		d.size = Vector3(sp[2], 0.5, sp[3])
+		d.position = Vector3(sp[0], 0.1, sp[1])
+		d.cull_mask = 0xFFFFF & ~CS_LAYER
+		d.albedo_mix = 1.0
+		d.normal_fade = 0.5                 # nothing on walls or the tyre stacks' sides
+		d.upper_fade = 0.15
+		d.lower_fade = 0.3
+		d.modulate = Color(1, 1, 1, sp[4])
+		d.distance_fade_enabled = true
+		d.distance_fade_begin = 60.0
+		d.distance_fade_length = 20.0
+		cs_root.add_child(d)
+		cs_decals.append([d, sp[4]])
+	add_child(cs_root)
+
+
+func _meshes_under(n: Node) -> Array:
+	var out := []
+	for c in n.get_children():
+		if c is VisualInstance3D:
+			out.append(c)
+		out.append_array(_meshes_under(c))
+	return out
+
+
+## Soft radial blob: black, alpha falling off smoothly to zero at the edge.
+func _blob_texture() -> Texture2D:
+	var n := 64
+	var img := Image.create(n, n, true, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var u := (x + 0.5) / n * 2.0 - 1.0
+			var v := (y + 0.5) / n * 2.0 - 1.0
+			var r := clampf(sqrt(u * u + v * v), 0.0, 1.0)
+			var a := pow(1.0 - r * r, 2.0)
+			img.set_pixel(x, y, Color(0, 0, 0, a))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+func _update_contact_shadows() -> void:
+	if cs_decals.is_empty():
+		return
+	cs_root.position = Vector3(kart.position.x, session.ground_y, kart.position.y)
+	cs_root.rotation = Vector3(0.0, -kart.heading, 0.0)
+	var lift: float = max(session.hop_lift, 0.0)
+	var f := exp(-lift / CS_FADE_LIFT)
+	var arcade := style == 1
+	for e in cs_decals:
+		(e[0] as Decal).modulate.a = e[1] * f * (0.8 if arcade else 1.0)
+
+
 func _pose_kart(delta: float) -> void:
 	var fwd := Vector2.from_angle(kart.heading)
 	var vf := kart.velocity.dot(fwd)
@@ -1655,8 +1761,9 @@ func _pose_kart(delta: float) -> void:
 	var k := 1.0 - exp(-10.0 * delta) if delta > 0.0 else 1.0
 	pitch = lerpf(pitch, clampf(kart.ax_body * 0.0015, -0.025, 0.025) + atan(kart.ground_grad.dot(fwd)), k)   # + the slope under the nose
 	roll = lerpf(roll, clampf(-a_lat * 0.0012, -0.02, 0.02), k)
-	kart_node.position = Vector3(kart.position.x, session.ground_y, kart.position.y)
-	kart_node.rotation = Vector3(roll, -kart.heading, pitch)
+	# Kerb hops (C10): the kart rises and tilts with the wheels that are up (rotation about +x lifts the left side, so the sign flips).
+	kart_node.position = Vector3(kart.position.x, session.ground_y + session.hop_lift, kart.position.y)
+	kart_node.rotation = Vector3(roll - session.hop_roll, -kart.heading, pitch)
 	for p in front_pivots:
 		p.rotation.y = -kart.steer
 	if steering_wheel:
@@ -1665,31 +1772,85 @@ func _pose_kart(delta: float) -> void:
 		rig.update(delta, kart, steering_wheel)
 	for i in spinners.size():
 		spinners[i].rotation.z -= vf / wheel_radius[i] * delta
+	_update_contact_shadows()
+
+
+## Critically damped spring towards goal, set by half-life (Holden's damper). Returns [x, v].
+func _spring(x: float, v: float, goal: float, halflife: float, dt: float) -> Array:
+	var y := 2.0 * 0.6931472 / maxf(halflife, 1e-4)
+	var j0 := x - goal
+	var j1 := v + j0 * y
+	var e := exp(-y * dt)
+	return [e * (j0 + j1 * dt) + goal, e * (v - j1 * y * dt)]
+
+
+func _spring3(x: Vector3, v: Vector3, goal: Vector3, h_xz: float, h_y: float, dt: float) -> Array:
+	var ax := _spring(x.x, v.x, goal.x, h_xz, dt)
+	var ay := _spring(x.y, v.y, goal.y, h_y, dt)
+	var az := _spring(x.z, v.z, goal.z, h_xz, dt)
+	return [Vector3(ax[0], ay[0], az[0]), Vector3(ax[1], ay[1], az[1])]
+
+
+## M0c chase camera: springs on yaw, position and aim point, look-ahead along the velocity, FOV widening with speed.
+func _update_chase(delta: float, snap: bool) -> void:
+	var arc := style == 1
+	var kp := Vector3(kart.position.x, session.ground_y, kart.position.y)
+	var vel3 := Vector3(kart.velocity.x, 0.0, kart.velocity.y)
+	var fx := CAM_EFFECTS and not snap and delta > 0.0
+	if not chase_ready or not fx:
+		if not chase_ready or snap:
+			chase_heading = kart.heading
+			cam_yaw_vel = 0.0
+			cam_vel = Vector3.ZERO
+			cam_look_vel = Vector3.ZERO
+		chase_ready = true
+	if fx:
+		var goal_h := chase_heading + angle_difference(chase_heading, kart.heading)
+		var r := _spring(chase_heading, cam_yaw_vel, goal_h, CAM_YAW_HALFLIFE, delta)
+		chase_heading = r[0]
+		cam_yaw_vel = r[1]
+	else:
+		chase_heading = kart.heading
+	var dir := Vector3(cos(chase_heading), 0.0, sin(chase_heading))
+	var want := kp - dir * (1.8 if arc else 2.3) + Vector3.UP * (0.72 if arc else 1.0)
+	var look_goal := kp + dir * 3.0 + Vector3.UP * (0.25 if arc else 0.3)
+	if CAM_EFFECTS:
+		look_goal += vel3 * CAM_LOOK_AHEAD * 0.5   # half the look-ahead goes into the aim, so the kart stays in frame
+	if fx:
+		var p := _spring3(cam.position, cam_vel, want, CAM_POS_HALFLIFE, CAM_HEIGHT_HALFLIFE, delta)
+		cam.position = p[0]
+		cam_vel = p[1]
+		var l := _spring3(cam_look, cam_look_vel, look_goal, CAM_POS_HALFLIFE, CAM_HEIGHT_HALFLIFE, delta)
+		cam_look = l[0]
+		cam_look_vel = l[1]
+	else:
+		cam.position = want
+		cam_look = look_goal
+	cam.look_at(cam_look, Vector3.UP)
+	var base := (88.0 if arc else CAM_FOV_BASE)
+	var fov_goal := base + (CAM_FOV_KICK * clampf(kart.speed / CAM_FOV_SPEED, 0.0, 1.0) if CAM_EFFECTS else 0.0)
+	cam_fov = fov_goal if not fx else lerpf(cam_fov, fov_goal, 1.0 - exp(-3.0 * delta))
+	cam.fov = cam_fov
+	if arc:
+		cam.rotate_object_local(Vector3.FORWARD, clampf(angle_difference(kart.heading, chase_heading) * 1.4, -0.28, 0.28))   # leans into corners
 
 
 func _update_camera(delta: float, snap := false) -> void:
 	cam.fov = 88.0 if (style == 1 and cam_mode == 0) else 80.0
 	cam.near = 0.05
+	# Kerb strikes, wall hits and rough surfaces shake the picture (frustum offset, so it does not feed the chase smoothing).
+	var shake_amt := (session.shake * 0.08 + session.rumble * 0.02) if CAM_EFFECTS else 0.0
+	if shake_amt > 0.0005:
+		cam.h_offset = randf_range(-1.0, 1.0) * shake_amt
+		cam.v_offset = randf_range(-1.0, 1.0) * shake_amt
+	else:
+		cam.h_offset = 0.0
+		cam.v_offset = 0.0
 	var pov := cam_mode == 2
 	for n in hidden_in_pov:
 		n.visible = not pov
 	if cam_mode == 0:
-		# Chase camera: behind and above, heading smoothed so it does not twitch.
-		if not chase_ready or snap:
-			chase_heading = kart.heading
-			chase_ready = true
-		chase_heading = lerp_angle(chase_heading, kart.heading, 1.0 - exp(-8.0 * delta))
-		var dir := Vector3(cos(chase_heading), 0.0, sin(chase_heading))
-		var kp := Vector3(kart.position.x, session.ground_y, kart.position.y)
-		var arc := style == 1
-		var want := kp - dir * (1.8 if arc else 2.3) + Vector3.UP * (0.72 if arc else 1.0)
-		if snap or delta <= 0.0:
-			cam.position = want
-		else:
-			cam.position = cam.position.lerp(want, 1.0 - exp(-16.0 * delta))
-		cam.look_at(kp + dir * 3.0 + Vector3.UP * (0.25 if arc else 0.3), Vector3.UP)
-		if arc:
-			cam.rotate_object_local(Vector3.FORWARD, clampf(angle_difference(kart.heading, chase_heading) * 1.4, -0.28, 0.28))   # leans into corners
+		_update_chase(delta, snap)
 		return
 	# Camera fixed to the kart (in kart-local coordinates, model faces +x). Eye positions:
 	# behind head just behind the helmet, driver view at the eyes, nose ahead of the front axle.

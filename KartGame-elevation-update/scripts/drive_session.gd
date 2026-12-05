@@ -1,0 +1,700 @@
+class_name DriveSession
+extends RefCounted
+## Game state shared by the 2D and 3D views: kart, track, lap timing, 0-60 timer, handling preset.
+## No nodes and no rendering. Views call step() once per physics tick and read the fields.
+
+# ---- Input tuning (C1: gamepad / wheel). Keyboard keeps working alongside; whichever is pushed harder wins. ----
+# Axis choice. Xbox/PS pads: steer on the left stick X. Many wheels report steering on another axis, and pedals
+# on others: change these numbers (JOY_AXIS_* values, 0..) to match, then restart.
+const STEER_AXIS := JOY_AXIS_LEFT_X          # primary steering axis
+const STEER_AXIS_ALT := JOY_AXIS_RIGHT_X     # second steering axis (right stick). Set to -1 to ignore it
+const THROTTLE_AXIS := JOY_AXIS_TRIGGER_RIGHT
+const BRAKE_AXIS := JOY_AXIS_TRIGGER_LEFT
+const STEER_INVERT := false                  # true if the wheel turns the kart the wrong way
+const PEDAL_SIGNED := false                  # true if pedals rest at -1 and press to +1 (some wheels) instead of 0..1
+const STEER_DEADZONE := 0.08                 # stick/wheel centre dead zone (fraction of travel)
+const PEDAL_DEADZONE := 0.04
+# Speed-sensitive steering curve: out = sign * |in|^expo * gain. Low speed is near linear for easy parking-lot
+# control; at speed a higher exponent gives fine control around centre, where a stick wobble would otherwise spin the kart.
+const STEER_EXPO_LOW := 1.2
+const STEER_EXPO_HIGH := 1.8
+const STEER_GAIN_HIGH := 0.9                 # full stick at STEER_CURVE_SPEED asks for this fraction of the lock
+const STEER_CURVE_SPEED := 28.0              # m/s (about 100 km/h) at which the "high" values apply
+const PEDAL_EXPO := 1.0                      # above 1 = softer start to throttle and brake
+const PAD_ACTIVE_THRESHOLD := 0.02           # shaped pad value above this counts as "using the pad" on the HUD
+
+const TRACK_PATHS := [
+	"res://data/tracks/kart_silverstone_gp.json",
+	"res://data/tracks/test_circuit.json",
+]
+const PRESETS := ["forgiving", "balanced", "lively"]
+# ---- AI driving (K1). F8 hands the kart to the AI, which follows the racing line at its speed plan. ----
+const RacingLine := preload("res://scripts/racing_line.gd")
+const AIDriver := preload("res://scripts/ai_driver.gd")
+# ---- Elevation (B7) ----
+const ELEVATION_PHYSICS := true   # gravity along the track slope (does nothing while the track is flat)
+# Silverstone GP uses an ESTIMATED profile: the Environment Agency LiDAR (flown 2019, before the circuit was built)
+# with the old events-stage mound taken out, as the planning documents for WNS/2022/1517/MAF describe, and the real
+# dip under the old Bridge corner kept. About 3.8 m between highest and lowest point. Not an as-built survey (see the
+# "trust" note in the file). The raw LiDAR version is kart_silverstone_gp.lidar2022.json. Set false for a flat track.
+const LIDAR_ELEVATION := true
+const LIDAR_PATH := "res://data/tracks/kart_silverstone_gp.planning2022.json"
+const WALL_OFFSET := 2.5        # tyre wall distance beyond the track edge, m (3D view draws walls here)
+const WALL_RESTITUTION := 0.15  # tyre walls are soft: little bounce
+const WALL_FRICTION := 0.35     # tangential impulse as a fraction of the normal impulse
+const KART_HALF_WIDTH := 0.6
+const KART_HALF_LENGTH := 0.75  # from the CG (approximate)
+
+# ---- Walls (C9) ----
+# Two barrier types (track JSON key "wall", default "tyres"). A tyre stack is SOFT: the kart sinks into it against a
+# spring and damper, so a hit stops the kart over a few tenths of a metre, with almost no bounce and plenty of rubber
+# friction. Concrete is HARD: a rigid impulse with a livelier bounce and less friction. Contact points are the four
+# body corners plus the middle of each side pod, so a nose hit, a side scrape and a corner clip all behave differently.
+const WALL_TYPES := {
+	"tyres": {"soft": true, "friction": 0.15, "restitution": 0.05},
+	"concrete": {"soft": false, "friction": 0.25, "restitution": 0.25},
+}
+const TYRE_WALL_K := 1200.0     # spring, 1/s^2 (per unit mass): how hard the stack pushes back per metre of dent
+const TYRE_WALL_C := 48.0       # damper, 1/s: how fast it soaks up approach speed (about 70% of critical)
+const TYRE_WALL_GIVE := 0.45    # deepest dent (m) before the stack bottoms out and stops the kart hard
+const WALL_POINT_SHARE := 0.6   # each touching contact point carries this share of the stack's stiffness
+const SIMUL_TOL := 0.05        # points within this depth (m) of the leading point hit at the same instant
+const WALL_YAW_INERTIA := 1.6   # yaw inertia is this much bigger in wall hits (driver, bumper and nose flex soak up spin)
+const SHAKE_FULL_SPEED := 16.0  # approach speed (m/s, about 58 km/h) that gives a full-strength camera shake
+const SHAKE_DECAY := 4.0        # 1/s
+const HIT_COOLDOWN := 0.25      # s before another hit counts as a new impact (the kart bounces and re-touches)
+
+# ---- Surfaces (C11) ----
+# One row per TrackData.SURF_*: tarmac, low kerb, raised kerb, painted run-off, gravel, grass.
+const SURFACE_NAMES := ["tarmac", "kerb", "raised kerb", "run-off", "gravel", "grass"]
+const SURFACE_MU := [1.0, 0.97, 0.92, 0.90, 0.55, 0.60]          # grip multiplier
+const SURFACE_DRAG0 := [0.0, 0.004, 0.008, 0.004, 0.12, 0.05]    # drag as a fraction of the kart's weight
+const SURFACE_DRAG1 := [0.0, 0.0, 0.0, 0.0, 0.010, 0.006]        # extra drag per m/s of speed
+const SURFACE_RUMBLE := [0.0, 0.35, 1.0, 0.10, 0.70, 0.30]       # how much the surface shakes the kart and sounds
+# Dirt on the tyres: picked up per metre driven on loose surfaces, worn off per metre on hard ones, costs grip.
+const DIRT_PICKUP := [0.0, 0.0, 0.0, 0.0, 0.08, 0.04]
+const DIRT_CLEAN_PER_M := 0.001     # 1000 m (about three quarters of a Silverstone GP lap) to clean fully
+const DIRT_GRIP_LOSS := 0.25        # grip lost at full dirt
+
+# ---- Kerb hop (C10) ----
+# Each wheel is checked against the kerb height under it. A wheel climbing the kerb ramp is thrown up by a fraction
+# of the ramp's vertical speed (ground rise per second), then flies ballistically. A wheel off the ground carries no
+# load, so the axle loses grip while it is up; lifting both wheels of one side puts the kart on two wheels.
+const WHEEL_Y := 0.55               # wheel contact patch lateral offset from the centreline, m
+const KERB_HOP_GAIN := 0.30         # corner's upward speed as a fraction of the ground's rise speed under the wheel
+const KERB_UNLOAD_LIFT := 0.03      # a wheel lifted this far (m) is carrying no load at all
+const KERB_YAW_KICK := 0.10         # rad/s of yaw per m/s of upward wheel speed (the climbing side is slowed)
+const TIP_LIFT := 0.07              # both wheels of one side lifted this far (m) = on two wheels
+const TWO_WHEEL_UNLOAD := 0.5       # extra grip lost on both axles while on two wheels
+const HOP_BOUNCE := 0.15            # landing restitution
+
+var kart := KartPhysics.new()
+var track := TrackData.new()
+var track_index := 0
+var arena := false          # open tarmac with no track, for feel and power testing (2D view only for now)
+
+var lap_time := 0.0
+var last_lap := -1.0
+var best_lap := -1.0
+var laps := 0
+var prev_s := 0.0
+var on_grass := false
+var wall_hits := 0
+var last_impact := 0.0      # speed into the wall at the last hit, m/s
+var impact_flash := 0.0     # seconds left to show the hit on the HUD
+var track_s := 0.0          # distance along the centreline, m
+var track_lateral := 0.0    # signed offset from the centreline, m
+var ground_y := 0.0         # centreline height under the kart, m (relative to the start; 0 on a flat track)
+var track_slope := 0.0      # gradient along the direction of travel at the kart's s (+ = uphill)
+var has_elev := false       # the current track is not flat
+
+var surface_id := 0         # worst-grip surface under any wheel (TrackData.SURF_*)
+var rumble := 0.0           # 0..1 kerb/gravel/grass shake, scaled by speed
+var tyre_dirt := 0.0        # 0..1
+var wheel_surface := [0, 0, 0, 0]   # front-left, front-right, rear-left, rear-right
+var wheel_lift := [0.0, 0.0, 0.0, 0.0]      # m each wheel is off the ground (kerb hop)
+var wheel_lift_v := [0.0, 0.0, 0.0, 0.0]
+var hop_lift := 0.0         # mean wheel lift, m (for the 3D view)
+var hop_roll := 0.0         # rad, + = right side up (for the 3D view)
+var two_wheel := 0          # -1 left side up, +1 right side up, 0 all four down
+var kerb_hit_serial := 0    # counts kerb strikes (the sound listens)
+var kerb_hit_strength := 0.0   # upward wheel speed of the last strike, m/s
+var _wheel_h := [0.0, 0.0, 0.0, 0.0]        # kerb height under each wheel last tick
+
+# Wall contact (C9). Feedback values for the 3D view and the sound.
+var wall_contact := false   # any contact point is in the wall this tick
+var wall_scrape := 0.0      # speed along the wall while in contact, m/s (scrape sound)
+var wall_deflection := 0.0  # deepest dent into the wall this tick, m (a tyre stack gives; concrete stays 0)
+var impact_serial := 0      # counts impacts (the sound listens)
+var last_impact_hard := false   # the last impact was into a hard (concrete) wall
+var shake := 0.0            # 0..1 camera shake, decays after an impact
+var jolt_dir := Vector2.ZERO   # kart-local direction the last hit pushed from (x forward, y right), for a camera jolt
+var _hit_cooldown := 0.0
+
+var accel_armed := true
+var accel_clock := -1.0     # seconds since launch from standstill, -1 = not running
+var t60 := -1.0
+var t100 := -1.0
+
+# Input state (read by the HUD). Raw = before dead zone / curve, applied = what the kart gets.
+var input_device := "keyboard"   # "keyboard" or "pad: <name>", whichever was used last
+var raw_steer := 0.0
+var raw_throttle := 0.0
+var raw_brake := 0.0
+var in_steer := 0.0
+var in_throttle := 0.0
+var in_brake := 0.0
+var raw_override := {}           # tests: when not empty, used instead of polling Input (see compute_input)
+var _pad_device := -1
+
+var ai_enabled := false          # F8: the AI drives this kart (K1)
+var ai_line = null               # RacingLine for the current track (built on first use)
+var ai = null                    # AIDriver
+var ai_pace := 1.0               # scales the AI's cornering and braking limits (1.0 = the tuned limit)
+
+
+func load_track(index: int) -> bool:
+	var t := TrackData.new()
+	if not t.load_json(TRACK_PATHS[index]):
+		return false
+	if LIDAR_ELEVATION and index == 0:
+		t.apply_elevation_file(LIDAR_PATH)
+	track = t
+	track_index = index
+	has_elev = t.has_elevation()
+	ai_line = null
+	ai = null
+	laps = 0
+	last_lap = -1.0
+	best_lap = -1.0
+	reset()
+	return true
+
+
+func next_track() -> bool:
+	return load_track((track_index + 1) % TRACK_PATHS.size())
+
+
+func reset() -> void:
+	var sp := track.start_pose()
+	if arena:
+		kart.reset(Vector2.ZERO, 0.0)
+	else:
+		kart.reset(sp["position"], sp["heading"])
+	accel_armed = true
+	accel_clock = -1.0
+	t60 = -1.0
+	t100 = -1.0
+	lap_time = 0.0
+	prev_s = 0.0
+	wall_hits = 0
+	impact_flash = 0.0
+	reset_surface_state()
+	wall_contact = false
+	shake = 0.0
+	_hit_cooldown = 0.0
+	if ai != null:
+		ai.reset()
+	if ai_enabled and not arena:
+		set_ai(true)   # in case the track or handling changed
+
+
+func cycle_preset() -> void:
+	kart.apply_preset(PRESETS[(PRESETS.find(kart.preset_name) + 1) % PRESETS.size()])
+	if ai_enabled and ai_line != null:
+		ai_line.build_plan(kart, ai_pace)   # new grip, new speeds
+
+
+## Hands the kart to the AI (K1) or back to the player. Builds the racing line for this track on first use and the
+## speed plan from the kart as it is now. Returns false if there is no line (arena, or a track too small).
+func set_ai(on: bool) -> bool:
+	if not on or arena:
+		ai_enabled = false
+		return not on
+	if ai_line == null:
+		var l = RacingLine.new()
+		if not l.setup(track, TRACK_PATHS[track_index]):
+			ai_enabled = false
+			return false
+		ai_line = l
+	ai_line.build_plan(kart, ai_pace)
+	if ai == null:
+		ai = AIDriver.new(ai_line, kart)
+	ai.line = ai_line
+	ai.kart = kart
+	ai.reset()
+	ai_enabled = true
+	return true
+
+
+func toggle_arena() -> void:
+	arena = not arena
+	reset()
+
+
+func toggle_assists() -> void:
+	var on := not kart.steer_assist
+	kart.steer_assist = on
+	kart.brake_assist = on
+	kart.front_tyre.lateral_priority = on
+	kart.rear_tyre.lateral_priority = on
+
+
+func assists_on() -> bool:
+	return kart.steer_assist and kart.brake_assist and kart.front_tyre.lateral_priority and kart.rear_tyre.lateral_priority
+
+
+## Dead zone with the remaining travel rescaled to 0..1, then a power curve. Sign is kept.
+static func shape_axis(raw: float, deadzone: float, expo: float) -> float:
+	var a := absf(raw)
+	if a <= deadzone:
+		return 0.0
+	a = minf((a - deadzone) / (1.0 - deadzone), 1.0)
+	return signf(raw) * pow(a, expo)
+
+
+## Steering curve for an analogue stick or wheel at `speed` m/s (see the STEER_* constants).
+static func shape_steer(raw: float, speed: float) -> float:
+	var f := clampf(speed / STEER_CURVE_SPEED, 0.0, 1.0)
+	var v := shape_axis(raw, STEER_DEADZONE, lerpf(STEER_EXPO_LOW, STEER_EXPO_HIGH, f))
+	return clampf(v * lerpf(1.0, STEER_GAIN_HIGH, f), -1.0, 1.0)
+
+
+static func shape_pedal(raw: float) -> float:
+	if PEDAL_SIGNED:
+		raw = (raw + 1.0) * 0.5
+	return shape_axis(clampf(raw, 0.0, 1.0), PEDAL_DEADZONE, PEDAL_EXPO)
+
+
+## Polls the keyboard and the most recently used pad. Keys are digital (-1/0/1, 0/1), and the pad's A and B buttons
+## are folded into the throttle and brake actions, so they land in the key_* values.
+## Returns the dictionary compute_input() takes.
+func read_raw() -> Dictionary:
+	var raw := {
+		"key_steer": Input.get_axis("steer_left", "steer_right"),
+		"key_throttle": Input.get_action_strength("throttle"),
+		"key_brake": Input.get_action_strength("brake"),
+		"pad_steer": 0.0, "pad_steer_alt": 0.0, "pad_throttle": 0.0, "pad_brake": 0.0, "pad_name": "",
+	}
+	# Pick the pad that is being used: the one with the most input right now, else the last one.
+	var best := -1.0
+	for d in Input.get_connected_joypads():
+		var act := 0.0
+		for ax in [STEER_AXIS, STEER_AXIS_ALT, THROTTLE_AXIS, BRAKE_AXIS]:
+			if ax >= 0:
+				act += absf(Input.get_joy_axis(d, ax))
+		if act > best:
+			best = act
+			if act > 0.15 or _pad_device < 0 or not Input.get_connected_joypads().has(_pad_device):
+				_pad_device = d
+	if _pad_device >= 0 and Input.get_connected_joypads().has(_pad_device):
+		raw["pad_steer"] = Input.get_joy_axis(_pad_device, STEER_AXIS)
+		if STEER_AXIS_ALT >= 0:
+			raw["pad_steer_alt"] = Input.get_joy_axis(_pad_device, STEER_AXIS_ALT)
+		raw["pad_throttle"] = Input.get_joy_axis(_pad_device, THROTTLE_AXIS)
+		raw["pad_brake"] = Input.get_joy_axis(_pad_device, BRAKE_AXIS)
+		raw["pad_name"] = Input.get_joy_name(_pad_device)
+	else:
+		_pad_device = -1
+	return raw
+
+
+## Pure function of the raw values and the speed, so it can be tested without a pad. Returns the applied inputs
+## {steer, throttle, brake, device}. Keyboard and pad are combined: the larger push wins per control.
+func compute_input(raw: Dictionary, speed: float) -> Dictionary:
+	var ps: float = raw.get("pad_steer", 0.0)
+	var pa: float = raw.get("pad_steer_alt", 0.0)
+	var pad_raw_steer := ps if absf(ps) >= absf(pa) else pa
+	if STEER_INVERT:
+		pad_raw_steer = -pad_raw_steer
+	var pad_steer := shape_steer(pad_raw_steer, speed)
+	var pad_throttle := shape_pedal(raw.get("pad_throttle", 0.0))
+	var pad_brake := shape_pedal(raw.get("pad_brake", 0.0))
+	var key_steer: float = raw.get("key_steer", 0.0)
+	var key_throttle: float = raw.get("key_throttle", 0.0)
+	var key_brake: float = raw.get("key_brake", 0.0)
+	var steer := pad_steer if absf(pad_steer) > absf(key_steer) else key_steer
+	var throttle := maxf(pad_throttle, key_throttle)
+	var brake := maxf(pad_brake, key_brake)
+	var pad_used := absf(pad_steer) > PAD_ACTIVE_THRESHOLD or pad_throttle > PAD_ACTIVE_THRESHOLD or pad_brake > PAD_ACTIVE_THRESHOLD
+	var key_used := absf(key_steer) > 0.0 or key_throttle > 0.0 or key_brake > 0.0
+	if pad_used:
+		var nm: String = raw.get("pad_name", "")
+		input_device = "pad: %s" % (nm if nm != "" else "unnamed")
+	elif key_used:
+		input_device = "keyboard"
+	raw_steer = pad_raw_steer if absf(pad_steer) > absf(key_steer) else key_steer
+	raw_throttle = maxf(raw.get("pad_throttle", 0.0), key_throttle)
+	raw_brake = maxf(raw.get("pad_brake", 0.0), key_brake)
+	in_steer = steer
+	in_throttle = throttle
+	in_brake = brake
+	return {"steer": steer, "throttle": throttle, "brake": brake, "device": input_device}
+
+
+## Views call this once per physics tick instead of step(): reads keyboard and pad, shapes the input, steps.
+func step_input(delta: float) -> void:
+	var raw := raw_override
+	if raw.is_empty():
+		raw = read_raw()
+		if Input.is_action_just_pressed("assists"):
+			toggle_assists()
+		if InputMap.has_action("ai_drive") and Input.is_action_just_pressed("ai_drive"):
+			set_ai(not ai_enabled)
+	if ai_enabled and ai != null and not arena:
+		kart.analog_input = true   # the AI's inputs are smooth, like a pad
+		ai.update(delta)
+		step(delta, ai.steer, ai.throttle, ai.brake)
+		return
+	var r := compute_input(raw, kart.speed)
+	kart.analog_input = input_device.begins_with("pad")   # a stick or wheel is smooth: less steering rate limiting at speed
+	step(delta, r["steer"], r["throttle"], r["brake"])
+
+
+func step(delta: float, steer: float, throttle: float, brake: float) -> void:
+	kart.steer_input = steer
+	kart.throttle = throttle
+	kart.brake = brake
+	var q := track.query(kart.position)
+	track_s = q["s"]
+	track_lateral = q["lateral"]
+	on_grass = (not arena) and absf(track_lateral) > track.width * 0.5   # off the tarmac (kerb, run-off, gravel)
+	if has_elev and not arena:
+		ground_y = track.height_at_s(track_s)
+		track_slope = track.slope_at_s(track_s)
+		kart.ground_grad = track.tangent_at_s(track_s) * track_slope if ELEVATION_PHYSICS else Vector2.ZERO
+	else:
+		ground_y = 0.0
+		track_slope = 0.0
+		kart.ground_grad = Vector2.ZERO
+	if arena:
+		reset_surface_state()
+	else:
+		_update_wheels(delta, q)
+	kart.step(delta, 1.0)   # surface grip and drag now come from the wheel check above
+	_update_accel_timer(delta)
+	if arena:
+		return
+	shake *= exp(-SHAKE_DECAY * delta)
+	_hit_cooldown = maxf(0.0, _hit_cooldown - delta)
+	_collide_walls(delta)
+	impact_flash = maxf(0.0, impact_flash - delta)
+	# Lap timing: forward crossing of the start line (s wraps from near L to near 0).
+	lap_time += delta
+	if prev_s > track.length * 0.75 and track_s < track.length * 0.25:
+		last_lap = lap_time
+		if best_lap < 0.0 or lap_time < best_lap:
+			best_lap = lap_time
+		laps += 1
+		lap_time = 0.0
+	prev_s = track_s
+
+
+## Puts every surface, kerb-hop and dirt output back to "clean tarmac, nothing happening" (also used in the arena).
+func reset_surface_state() -> void:
+	surface_id = 0
+	rumble = 0.0
+	wheel_surface = [0, 0, 0, 0]
+	wheel_lift = [0.0, 0.0, 0.0, 0.0]
+	wheel_lift_v = [0.0, 0.0, 0.0, 0.0]
+	_wheel_h = [0.0, 0.0, 0.0, 0.0]
+	hop_lift = 0.0
+	hop_roll = 0.0
+	two_wheel = 0
+	kart.mu_front_scale = 1.0
+	kart.mu_rear_scale = 1.0
+	kart.unload_front = 0.0
+	kart.unload_rear = 0.0
+	kart.surf_drag0 = 0.0
+	kart.surf_drag1 = 0.0
+
+
+## Wheel-by-wheel check of the surface and the kerb under the kart (C10, C11). `q` is track.query(kart.position).
+## Sets the grip scales, drag and axle unloading on the kart, and the rumble, hop and dirt outputs.
+func _update_wheels(delta: float, q: Dictionary) -> void:
+	var tng: Vector2 = q["tangent"]
+	var nr := tng.rotated(PI * 0.5)       # the + side of query()'s lateral
+	var fwd := Vector2.from_angle(kart.heading)
+	var right := fwd.rotated(PI * 0.5)
+	var a := kart.wheelbase * kart.rear_weight_share            # centre of gravity to the front axle
+	var xs := [a, a, a - kart.wheelbase, a - kart.wheelbase]
+	var ys := [-WHEEL_Y, WHEEL_Y, -WHEEL_Y, WHEEL_Y]
+	var kick := 0.0
+	var worst := 0
+	var worst_mu := 99.0
+	var mu_sum_f := 0.0
+	var mu_sum_r := 0.0
+	var d0 := 0.0
+	var d1 := 0.0
+	var rum := 0.0
+	var surfs := []
+	for w in 4:
+		var off: Vector2 = fwd * float(xs[w]) + right * float(ys[w])
+		var lat := track_lateral + off.dot(nr)
+		var sw := track_s + off.dot(tng)
+		var surf := track.surface_at(sw, lat, WALL_OFFSET)
+		wheel_surface[w] = surf
+		surfs.append(surf)
+		if float(SURFACE_MU[surf]) < worst_mu:
+			worst_mu = float(SURFACE_MU[surf])
+			worst = surf
+		if w < 2:
+			mu_sum_f += float(SURFACE_MU[surf])
+		else:
+			mu_sum_r += float(SURFACE_MU[surf])
+		d0 += float(SURFACE_DRAG0[surf])
+		d1 += float(SURFACE_DRAG1[surf])
+		rum = maxf(rum, float(SURFACE_RUMBLE[surf]))
+		# Kerb height under this wheel, and how fast the ground is rising under it.
+		var h := 0.0
+		if surf == TrackData.SURF_KERB_FLAT or surf == TrackData.SURF_KERB_RAISED:
+			h = track.kerb_height(1.0 if lat >= 0.0 else -1.0, sw, absf(lat) - track.width * 0.5)
+		var dh := h - float(_wheel_h[w])
+		_wheel_h[w] = h
+		var lift: float = wheel_lift[w]
+		var lv: float = wheel_lift_v[w]
+		if dh > 0.0 and delta > 0.0:
+			var vz := KERB_HOP_GAIN * dh / delta
+			if vz > lv:
+				lv = vz
+				if vz > 0.2:
+					kick += signf(float(ys[w])) * vz
+					kerb_hit_serial += 1
+					kerb_hit_strength = vz
+		lv -= 9.81 * delta
+		lift += lv * delta
+		if lift <= 0.0:
+			lift = 0.0
+			lv = -lv * HOP_BOUNCE if lv < -0.3 else 0.0
+		wheel_lift[w] = lift
+		wheel_lift_v[w] = lv
+	kart.mu_front_scale = mu_sum_f * 0.5 * (1.0 - DIRT_GRIP_LOSS * tyre_dirt)
+	kart.mu_rear_scale = mu_sum_r * 0.5 * (1.0 - DIRT_GRIP_LOSS * tyre_dirt)
+	kart.surf_drag0 = d0 * 0.25
+	kart.surf_drag1 = d1 * 0.25
+	if kick != 0.0:
+		kart.yaw_rate += KERB_YAW_KICK * kick
+	# Lifted wheels carry no load, so each axle loses grip in proportion to how far its wheels are up.
+	var u := []
+	for w in 4:
+		u.append(clampf(float(wheel_lift[w]) / KERB_UNLOAD_LIFT, 0.0, 1.0))
+	var left_up := minf(float(wheel_lift[0]), float(wheel_lift[2]))
+	var right_up := minf(float(wheel_lift[1]), float(wheel_lift[3]))
+	two_wheel = 0
+	if left_up > TIP_LIFT:
+		two_wheel = -1
+	elif right_up > TIP_LIFT:
+		two_wheel = 1
+	var extra := TWO_WHEEL_UNLOAD if two_wheel != 0 else 0.0
+	kart.unload_front = minf(0.5 * (float(u[0]) + float(u[1])) + extra, 0.95)
+	kart.unload_rear = minf(0.5 * (float(u[2]) + float(u[3])) + extra, 0.95)
+	hop_lift = 0.25 * (float(wheel_lift[0]) + float(wheel_lift[1]) + float(wheel_lift[2]) + float(wheel_lift[3]))
+	hop_roll = (0.5 * (float(wheel_lift[1]) + float(wheel_lift[3])) - 0.5 * (float(wheel_lift[0]) + float(wheel_lift[2]))) / (2.0 * WHEEL_Y)
+	surface_id = worst
+	rumble = rum * clampf(kart.speed / 12.0, 0.0, 1.0)
+	update_dirt(kart.speed * delta, surfs)
+
+
+## Tyre dirt (C11): picked up on loose surfaces, worn off a little per metre on hard ones. `surfs` = the four wheels'
+## TrackData.SURF_* values; `dist` = metres driven this tick. Public so tests can drive it directly.
+func update_dirt(dist: float, surfs: Array) -> void:
+	var pick := 0.0
+	var hard := true
+	for sf in surfs:
+		pick += float(DIRT_PICKUP[sf]) * 0.25
+		if int(sf) >= TrackData.SURF_GRAVEL:
+			hard = false
+	if pick > 0.0:
+		tyre_dirt = minf(1.0, tyre_dirt + pick * dist)
+	elif hard:
+		tyre_dirt = maxf(0.0, tyre_dirt - DIRT_CLEAN_PER_M * dist)
+
+
+## Tyre-wall and barrier collision (C9). Tests the kart's contact points (four body corners and the middle of each
+## side) against the wall line on both sides of the track. A tyre stack (soft) takes the hit against a spring and
+## damper with rubber friction; concrete (hard) takes a rigid impulse. Where the kart touches decides what happens: a
+## front-corner hit pushes on the nose and spins the kart, a side scrape slides along the wall and slows it.
+## Feedback for the 3D view and the sound: wall_contact, wall_scrape, wall_deflection, impact_serial, last_impact,
+## last_impact_hard, shake, jolt_dir.
+func _collide_walls(delta: float) -> void:
+	var limit := track.width * 0.5 + WALL_OFFSET
+	var was_touching := wall_contact
+	wall_contact = false
+	wall_scrape = 0.0
+	wall_deflection = 0.0
+	if absf(track.query(kart.position)["lateral"]) < limit - 1.3:
+		return   # nowhere near a wall: skip the corner tests
+	var cfg: Dictionary = WALL_TYPES.get(track.wall_type, WALL_TYPES["tyres"])
+	var soft: bool = cfg["soft"]
+	var inertia := kart.mass * kart.yaw_gyration * kart.yaw_gyration * WALL_YAW_INERTIA
+	var fwd := Vector2.from_angle(kart.heading)
+	var right := fwd.rotated(PI * 0.5)
+	var pts := [Vector2(-KART_HALF_LENGTH, -KART_HALF_WIDTH), Vector2(-KART_HALF_LENGTH, KART_HALF_WIDTH),
+		Vector2(KART_HALF_LENGTH, -KART_HALF_WIDTH), Vector2(KART_HALF_LENGTH, KART_HALF_WIDTH),
+		Vector2(0.0, -KART_HALF_WIDTH), Vector2(0.0, KART_HALF_WIDTH)]
+	var approach := 0.0
+	var approach_dir := Vector2.ZERO
+	for _pass in (1 if soft else 3):
+		# Gather the points in (or about to be in) the wall. Speculative contact: a point that will be inside by the next
+		# tick counts now; and points just behind the leading one count as hitting at the same instant, so a flat nose
+		# hit engages both front corners together instead of spinning the kart on whichever got there first.
+		var cands := []
+		var pmax := -1.0
+		for pt in pts:
+			var r: Vector2 = fwd * pt.x + right * pt.y                 # CG -> contact point, world
+			var cp := kart.position + r
+			var q := track.query(cp)
+			var off := cp - track.point_at(q["s"])
+			var dist := off.length()
+			if dist < 0.001:
+				continue
+			var n := -off / dist                                       # wall normal, pointing back at the track
+			var pen := dist - limit
+			var vn := (kart.velocity + Vector2(-kart.yaw_rate * r.y, kart.yaw_rate * r.x)).dot(n)
+			var pred := pen + maxf(-vn, 0.0) * delta
+			cands.append([r, n, pen, pred])
+			pmax = maxf(pmax, pred)
+		if pmax <= 0.0:
+			continue   # nothing in, or about to be in, the wall
+		for c in cands:
+			var r: Vector2 = c[0]
+			var n: Vector2 = c[1]
+			var pen_real := float(c[2])
+			if pen_real <= 0.0 and float(c[3]) < pmax - SIMUL_TOL:
+				continue   # well behind the leading point and not touching yet
+			var pen := maxf(pen_real, 0.0)
+			if pen_real < 0.0 and soft:
+				pen = maxf(pen_real + (pmax - float(c[3])), 0.0)       # as deep as the leading point (soft path only)
+			var vp := kart.velocity + Vector2(-kart.yaw_rate * r.y, kart.yaw_rate * r.x)
+			var vn := vp.dot(n)
+			wall_contact = true
+			if -vn > approach:
+				approach = -vn
+				approach_dir = n
+			if not soft:
+				kart.position += n * maxf(pen_real, 0.0)
+				_rigid_hit(r, n, float(cfg["restitution"]), float(cfg["friction"]))
+				continue
+			if pen > TYRE_WALL_GIVE:
+				# Bottomed out: the stack stops the kart hard for the rest of the dent.
+				kart.position += n * (pen - TYRE_WALL_GIVE)
+				_rigid_hit(r, n, 0.0, float(cfg["friction"]))
+				pen = TYRE_WALL_GIVE
+				vp = kart.velocity + Vector2(-kart.yaw_rate * r.y, kart.yaw_rate * r.x)
+				vn = vp.dot(n)
+			wall_deflection = maxf(wall_deflection, pen)
+			var acc := maxf(TYRE_WALL_K * pen + TYRE_WALL_C * (-vn), 0.0) * WALL_POINT_SHARE   # m/s^2 on the whole kart
+			kart.velocity += n * acc * delta
+			kart.yaw_rate += (r.x * n.y - r.y * n.x) * kart.mass * acc / inertia * delta
+			# Rubber friction along the wall, never more than needed to stop the sliding.
+			var tdir := Vector2(-n.y, n.x)
+			var vt := vp.dot(tdir)
+			var fn := kart.mass * acc
+			var mu_w := float(cfg["friction"])
+			var ft := clampf(-vt * kart.mass * 0.25 / delta, -mu_w * fn, mu_w * fn)
+			kart.velocity += tdir * ft / kart.mass * delta
+			kart.yaw_rate += (r.x * tdir.y - r.y * tdir.x) * ft / inertia * delta
+			wall_scrape = maxf(wall_scrape, absf(vt))
+	if wall_contact and (not was_touching or approach > 2.5) and approach > 1.0 and _hit_cooldown <= 0.0:
+		wall_hits += 1
+		impact_serial += 1
+		last_impact = approach
+		last_impact_hard = not soft
+		impact_flash = 1.5
+		shake = maxf(shake, clampf(approach / SHAKE_FULL_SPEED, 0.0, 1.0))
+		jolt_dir = Vector2(approach_dir.dot(fwd), approach_dir.dot(right))
+		_hit_cooldown = HIT_COOLDOWN
+
+
+## One rigid contact (concrete, or the last of a tyre stack): impulse at the contact point `r` (CG to point, world)
+## with normal `n` pointing back at the track. Low bounce, some scrub friction. Returns the approach speed.
+func _rigid_hit(r: Vector2, n: Vector2, restitution: float, friction: float) -> float:
+	var inertia := kart.mass * kart.yaw_gyration * kart.yaw_gyration * WALL_YAW_INERTIA
+	var vp := kart.velocity + Vector2(-kart.yaw_rate * r.y, kart.yaw_rate * r.x)
+	var vn := vp.dot(n)
+	if vn >= 0.0:
+		return 0.0
+	var rn := r.x * n.y - r.y * n.x
+	var denom := 1.0 / kart.mass + rn * rn / inertia
+	var j := -(1.0 + restitution) * vn / denom
+	var tdir := Vector2(-n.y, n.x)
+	var vt := vp.dot(tdir)
+	var rt := r.x * tdir.y - r.y * tdir.x
+	var jt := clampf(-vt / (1.0 / kart.mass + rt * rt / inertia), -friction * j, friction * j)
+	var imp := n * j + tdir * jt
+	kart.velocity += imp / kart.mass
+	kart.yaw_rate += (r.x * imp.y - r.y * imp.x) / inertia
+	return -vn
+
+
+## 0-60 / 0-100 km/h timer: arms when stopped, starts on first throttle, records the times.
+func _update_accel_timer(delta: float) -> void:
+	if kart.speed < 0.3 and kart.throttle == 0.0:
+		accel_armed = true
+		accel_clock = -1.0
+	elif accel_armed and accel_clock < 0.0 and kart.throttle > 0.0 and kart.speed < 0.5:
+		accel_clock = 0.0
+		t60 = -1.0
+		t100 = -1.0
+	if accel_clock >= 0.0:
+		accel_clock += delta
+		if t60 < 0.0 and kart.speed * 3.6 >= 60.0:
+			t60 = accel_clock
+		if t100 < 0.0 and kart.speed * 3.6 >= 100.0:
+			t100 = accel_clock
+		if kart.speed * 3.6 >= 100.0 or kart.brake > 0.0:
+			accel_clock = -1.0
+			accel_armed = false
+
+
+func hud_text(keys_line: String) -> String:
+	var fmt := func(t: float) -> String: return "--" if t < 0.0 else "%.3f" % t
+	var surf_tag := ("   [%s]" % SURFACE_NAMES[surface_id].to_upper()) if (surface_id != 0 and not arena) else ""
+	if ai_enabled:
+		surf_tag += "   AI DRIVING (F8)"
+	if tyre_dirt > 0.05:
+		surf_tag += "   dirt %.0f%%" % (tyre_dirt * 100.0)
+	return "%3.0f km/h   %5.0f rpm   slip F %4.1f  R %4.1f deg%s%s\nlap %d   %.3f   last %s   best %s\nhandling: %s   %s   %s\n0-60 %s   0-100 %s\ninput: %s   steer %+.2f (raw %+.2f)  thr %.2f  brk %.2f   assists %s\n%s" % [
+		kart.speed * 3.6, kart.rpm, rad_to_deg(kart.slip_front), rad_to_deg(kart.slip_rear),
+		surf_tag, ("   WALL %.0f km/h" % (last_impact * 3.6)) if impact_flash > 0.0 else "", laps + 1, lap_time, fmt.call(last_lap), fmt.call(best_lap),
+		kart.preset_name, "ARENA" if arena else "track", track.track_name.get_slice(" (", 0),
+		fmt.call(t60), fmt.call(t100),
+		input_device, in_steer, raw_steer, in_throttle, in_brake, "ON" if assists_on() else "OFF", keys_line]
+
+
+## Registers the input actions used by every view. Safe to call more than once.
+## Keys, plus pad buttons: A throttle, B brake (digital alternatives to the analogue triggers), Y reset, X camera,
+## LB handling preset, RB next track, D-pad up arena, Back 2D/3D view, Start assists on/off (F5).
+## Analogue steering and pedals are not actions: they are read as raw axes in read_raw() so the dead zone and
+## the speed-sensitive curve apply.
+static func setup_input() -> void:
+	var map := {
+		"throttle": [KEY_W, KEY_UP], "brake": [KEY_S, KEY_DOWN],
+		"steer_left": [KEY_A, KEY_LEFT], "steer_right": [KEY_D, KEY_RIGHT],
+		"reset": [KEY_R], "preset": [KEY_F1], "arena": [KEY_F2], "next_track": [KEY_F3],
+		"switch_view": [KEY_F4], "camera": [KEY_C], "assists": [KEY_F5], "ai_drive": [KEY_F8],
+	}
+	var buttons := {
+		"throttle": JOY_BUTTON_A, "brake": JOY_BUTTON_B, "reset": JOY_BUTTON_Y, "camera": JOY_BUTTON_X,
+		"preset": JOY_BUTTON_LEFT_SHOULDER, "next_track": JOY_BUTTON_RIGHT_SHOULDER, "arena": JOY_BUTTON_DPAD_UP,
+		"switch_view": JOY_BUTTON_BACK, "assists": JOY_BUTTON_START,
+	}
+	for action in map:
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action)
+		for k in map[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = k
+			InputMap.action_add_event(action, ev)
+	for action in buttons:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		var have := false
+		for e in InputMap.action_get_events(action):
+			if e is InputEventJoypadButton and (e as InputEventJoypadButton).button_index == buttons[action]:
+				have = true
+		if not have:
+			var jb := InputEventJoypadButton.new()
+			jb.button_index = buttons[action]
+			InputMap.action_add_event(action, jb)

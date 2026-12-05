@@ -13,8 +13,8 @@ const TEX_DIR := "res://assets/textures/"
 # ---------------------------------------------------------------- kerb cross-section (shared with C10)
 ## Raised apex kerb: x = distance beyond the tarmac edge (m), y = height above the tarmac (m).
 ## Sloped inner face, flat top, short drop on the outside.
-const KERB_PROFILE := [Vector2(0.0, 0.0), Vector2(0.18, 0.034), Vector2(0.50, 0.038), Vector2(0.60, 0.0)]
-const KERB_WIDTH := 0.6          # m
+const KERB_PROFILE := [Vector2(0.0, 0.0), Vector2(0.15, 0.055), Vector2(0.60, 0.065), Vector2(0.90, 0.0)]
+const KERB_WIDTH := 0.9          # m
 const KERB_FLAT_SCALE := 0.3     # height factor of the low concrete strip used on straights and corner outsides
 const KERB_BLOCK := 1.0          # red/white block length along the lap, m
 const APEX_CURVATURE := 0.03     # 1/m: corners tighter than about 33 m radius get raised kerbs on the inside
@@ -70,11 +70,13 @@ uniform sampler2D kerb_rough : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 wpos;
 varying vec3 wnorm;
 varying vec3 wtan;
+varying float v_half;        // half the tarmac width at this point of the lap (CUSTOM0.x), 0 = use the uniform
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnorm = NORMAL;
 	wtan = TANGENT;
+	v_half = CUSTOM0.x;
 }
 
 float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -142,8 +144,9 @@ void fragment() {
 			rough -= 0.14 * rub;
 			// White edge lines, 0.15 m wide just inside the tarmac edge, slightly worn.
 			float w = max(fwidth(lat), 0.002);
-			float ea = half_width - 0.18;
-			float eb = half_width - 0.03;
+			float hw = v_half > 0.5 ? v_half : half_width;
+			float ea = hw - 0.18;
+			float eb = hw - 0.03;
 			float al = abs(lat);
 			float edge = clamp(smoothstep(ea - w, ea + w, al) - smoothstep(eb - w, eb + w, al), 0.0, 1.0);
 			float worn = 0.75 + 0.25 * vnoise(p * 2.5);
@@ -438,6 +441,7 @@ static func build_surfaces(parent: Node3D, track: TrackData, mat: ShaderMaterial
 	var half := track.width * 0.5
 	mat.set_shader_parameter("half_width", half)
 	var S := _resample(track, half)
+	var halfs: PackedFloat32Array = S["h"]   # half the tarmac width at each sample (the track widens and narrows)
 	var n: int = S["n"]
 	var ks: PackedFloat32Array = S["k"]
 	# Raised apex kerbs go on the INSIDE of tight corners (curvature k > 0 means the + side is the inside).
@@ -452,7 +456,7 @@ static func build_surfaces(parent: Node3D, track: TrackData, mat: ShaderMaterial
 	var raise_n := _shoulder(raw_n)
 
 	# Tarmac
-	var tarmac_pts := func(_i: int) -> Array: return [Vector2(-half, 0.0), Vector2(half, 0.0)]
+	var tarmac_pts := func(i: int) -> Array: return [Vector2(-halfs[i], 0.0), Vector2(halfs[i], 0.0)]
 	var tarmac_col := func(_i: int, _k: int) -> Color: return C_TARMAC
 	parent.add_child(_ribbon(S, tarmac_pts, tarmac_col, mat))
 
@@ -467,7 +471,7 @@ static func build_surfaces(parent: Node3D, track: TrackData, mat: ShaderMaterial
 			var out: Array = []
 			for q in KERB_PROFILE:
 				var v: Vector2 = q
-				out.append(Vector2(sd * (half + v.x), v.y * hs))
+				out.append(Vector2(sd * (halfs[i] + v.x), v.y * hs))
 			return out
 		var kerb_col := func(i: int, _k: int) -> Color:
 			if raise[i] > 0.35:
@@ -475,13 +479,13 @@ static func build_surfaces(parent: Node3D, track: TrackData, mat: ShaderMaterial
 			return C_KERB_FLAT
 		parent.add_child(_ribbon(S, kerb_pts, kerb_col, mat))
 		# Gravel from the kerb to the tyre wall
-		var gravel_pts := func(_i: int) -> Array:
-			return [Vector2(sd * (half + KERB_WIDTH), 0.004), Vector2(sd * (half + wall_offset), 0.004)]
+		var gravel_pts := func(i: int) -> Array:
+			return [Vector2(sd * (halfs[i] + KERB_WIDTH), 0.004), Vector2(sd * (halfs[i] + wall_offset), 0.004)]
 		var gravel_col := func(_i: int, _k: int) -> Color: return C_GRAVEL
 		parent.add_child(_ribbon(S, gravel_pts, gravel_col, mat))
 		# Painted run-off beyond the kerb on the outside of corners (width follows the corner, 0 elsewhere)
 		var runoff_pts := func(i: int) -> Array:
-			var a := half + KERB_WIDTH
+			var a := halfs[i] + KERB_WIDTH
 			var b := a + minf(RUNOFF_WIDTH, wall_offset - KERB_WIDTH - 0.1) * outside[i]
 			return [Vector2(sd * a, 0.007), Vector2(sd * b, 0.007)]
 		var runoff_col := func(_i: int, _k: int) -> Color: return C_RUNOFF
@@ -490,7 +494,7 @@ static func build_surfaces(parent: Node3D, track: TrackData, mat: ShaderMaterial
 
 ## Closed-loop resampling of the centreline every `step` metres with tangent, elevation, smoothed signed curvature
 ## and an estimate of the racing line (lateral offset and rubber intensity) used by the tarmac shader.
-static func _resample(track: TrackData, half: float) -> Dictionary:
+static func _resample(track: TrackData, _half: float) -> Dictionary:
 	var np := track.points.size()
 	var n := maxi(int(round(track.length / STEP)), 8)
 	var ds := track.length / float(n)
@@ -498,10 +502,12 @@ static func _resample(track: TrackData, half: float) -> Dictionary:
 	var ys := PackedFloat32Array()
 	var ts := PackedVector2Array()
 	var ks := PackedFloat32Array()
+	var hs := PackedFloat32Array()
 	ps.resize(n)
 	ys.resize(n)
 	ts.resize(n)
 	ks.resize(n)
+	hs.resize(n)
 	var seg := 0
 	for i in n:
 		var s := ds * float(i)
@@ -511,6 +517,7 @@ static func _resample(track: TrackData, half: float) -> Dictionary:
 		var j := (seg + 1) % np
 		ps[i] = track.points[seg].lerp(track.points[j], f)
 		ys[i] = lerpf(track.elevation[seg], track.elevation[j], f)
+		hs[i] = track.half_at_s(s)
 	for i in n:
 		ts[i] = (ps[(i + 1) % n] - ps[(i - 1 + n) % n]).normalized()
 	for i in n:
@@ -525,9 +532,9 @@ static func _resample(track: TrackData, half: float) -> Dictionary:
 	lw.resize(n)
 	for i in n:
 		var u := clampf(wide[i] / 0.06, -1.0, 1.0)
-		lin[i] = u * maxf(half - 0.9, 0.0)
+		lin[i] = u * maxf(hs[i] - 0.9, 0.0)
 		lw[i] = 0.55 + 0.45 * absf(u)
-	return {"n": n, "ds": ds, "p": ps, "t": ts, "y": ys, "k": ks, "lin": lin, "lw": lw}
+	return {"n": n, "ds": ds, "p": ps, "t": ts, "y": ys, "k": ks, "lin": lin, "lw": lw, "h": hs}
 
 
 static func _blur(a: PackedFloat32Array, r: int) -> PackedFloat32Array:
@@ -562,6 +569,7 @@ static func _ribbon(S: Dictionary, pt_fn: Callable, col_fn: Callable, mat: Shade
 	var ys: PackedFloat32Array = S["y"]
 	var lin: PackedFloat32Array = S["lin"]
 	var lw: PackedFloat32Array = S["lw"]
+	var hh: PackedFloat32Array = S["h"]
 	var profs: Array = []
 	var rows: Array = []
 	for i in n:
@@ -575,6 +583,7 @@ static func _ribbon(S: Dictionary, pt_fn: Callable, col_fn: Callable, mat: Shade
 		rows.append(row)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	for i in n:
 		var j := (i + 1) % n
 		var ra: PackedVector3Array = rows[i]
@@ -601,12 +610,12 @@ static func _ribbon(S: Dictionary, pt_fn: Callable, col_fn: Callable, mat: Shade
 			var qa1: Vector2 = pa[k + 1]
 			var qb0: Vector2 = pb[k]
 			var qb1: Vector2 = pb[k + 1]
-			_vtx(st, a0, nrm, tan_i, col, qa0.x, s0, lin[i], lw[i])
-			_vtx(st, a1, nrm, tan_i, col, qa1.x, s0, lin[i], lw[i])
-			_vtx(st, b0, nrm, tan_j, col, qb0.x, s1, lin[j], lw[j])
-			_vtx(st, a1, nrm, tan_i, col, qa1.x, s0, lin[i], lw[i])
-			_vtx(st, b1, nrm, tan_j, col, qb1.x, s1, lin[j], lw[j])
-			_vtx(st, b0, nrm, tan_j, col, qb0.x, s1, lin[j], lw[j])
+			_vtx(st, a0, nrm, tan_i, col, qa0.x, s0, lin[i], lw[i], hh[i])
+			_vtx(st, a1, nrm, tan_i, col, qa1.x, s0, lin[i], lw[i], hh[i])
+			_vtx(st, b0, nrm, tan_j, col, qb0.x, s1, lin[j], lw[j], hh[j])
+			_vtx(st, a1, nrm, tan_i, col, qa1.x, s0, lin[i], lw[i], hh[i])
+			_vtx(st, b1, nrm, tan_j, col, qb1.x, s1, lin[j], lw[j], hh[j])
+			_vtx(st, b0, nrm, tan_j, col, qb0.x, s1, lin[j], lw[j], hh[j])
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = mat
@@ -614,7 +623,8 @@ static func _ribbon(S: Dictionary, pt_fn: Callable, col_fn: Callable, mat: Shade
 	return mi
 
 
-static func _vtx(st: SurfaceTool, pos: Vector3, nrm: Vector3, tan3: Vector3, col: Color, lat: float, s: float, lin: float, lw: float) -> void:
+static func _vtx(st: SurfaceTool, pos: Vector3, nrm: Vector3, tan3: Vector3, col: Color, lat: float, s: float, lin: float, lw: float, half_w: float) -> void:
+	st.set_custom(0, Color(half_w, 0.0, 0.0, 0.0))
 	st.set_color(col)
 	st.set_normal(nrm)
 	st.set_tangent(Plane(tan3, 1.0))
