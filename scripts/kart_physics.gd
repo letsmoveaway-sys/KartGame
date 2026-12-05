@@ -52,6 +52,13 @@ var front_brake_share := 0.40   # fraction of the brake force on the front axle
 var weight_transfer := true
 var cg_height := 0.18           # m, kart + driver (placeholder; 0.25 made lift-off spin, 0.12 felt dead)
 var wt_tau := 0.06              # s, weight transfer is not instant (chassis pitch); also stops 120 Hz chatter
+# Lateral transfer: cornering shifts load from the inner to the outer tyre of each axle. The tyre model is one tyre per
+# axle, so this enters as a grip loss: a tyre's grip does not grow in proportion to its load (load sensitivity), so the
+# loaded outer wheel gains less than the unloaded inner wheel loses. ASSUMPTIONS (placeholders): track width, the
+# sensitivity, and that a rigid kart splits the transfer between axles in proportion to axle load. Set to false to compare.
+var lateral_transfer := true
+var track_width := 1.20         # m, rear track of a Club100 kart is about 1.2-1.4 (placeholder)
+var load_sensitivity := 0.25    # fractional grip loss per (load shift / wheel load)^2; 0 = no effect
 var brake_assist := true        # keyboard assist: brake force backs off as the rear tyres use grip for cornering
 
 # --- Resistance ---
@@ -123,6 +130,9 @@ var slip_rear := 0.0
 var speed := 0.0
 var rear_util := 0.0     # smoothed fraction of rear grip used for cornering, 0..1
 var ax_body := 0.0       # smoothed longitudinal acceleration, m/s^2 (drives weight transfer)
+var ay_body := 0.0       # smoothed lateral acceleration, m/s^2, positive to the right (drives lateral transfer)
+var lat_shift_front := 0.0   # N moved from inner to outer front tyre (telemetry, always >= 0)
+var lat_shift_rear := 0.0
 
 
 func reset(pos: Vector2, new_heading: float) -> void:
@@ -130,6 +140,7 @@ func reset(pos: Vector2, new_heading: float) -> void:
 	heading = new_heading
 	velocity = Vector2.ZERO
 	yaw_rate = 0.0
+	ay_body = 0.0
 	steer = 0.0
 
 
@@ -188,6 +199,21 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 		fz_front = maxf(fz_front - shift, 0.1 * fz_front)
 		fz_rear = maxf(fz_rear + shift, 0.1 * fz_rear)
 
+	# Lateral transfer: load moved to the outer tyre of each axle by cornering. Axle grip factor = 1 - k (d/f0)^2, where
+	# f0 is the static per-wheel load and d the shift (a lifted inner wheel caps d at f0). Total axle load is unchanged.
+	var grip_front := 1.0
+	var grip_rear := 1.0
+	lat_shift_front = 0.0
+	lat_shift_rear = 0.0
+	if lateral_transfer:
+		var total_shift := mass * absf(ay_body) * cg_height / track_width
+		var f0f := maxf(fz_front * 0.5, 1.0)
+		var f0r := maxf(fz_rear * 0.5, 1.0)
+		lat_shift_front = minf(total_shift * fz_front / maxf(fz_front + fz_rear, 1.0), f0f)
+		lat_shift_rear = minf(total_shift * fz_rear / maxf(fz_front + fz_rear, 1.0), f0r)
+		grip_front = 1.0 - load_sensitivity * pow(lat_shift_front / f0f, 2.0)
+		grip_rear = 1.0 - load_sensitivity * pow(lat_shift_rear / f0r, 2.0)
+
 	# A wheel lifted by a kerb carries no load, so grip on that axle drops while it is in the air.
 	fz_front *= 1.0 - clampf(unload_front, 0.0, 0.97)
 	fz_rear *= 1.0 - clampf(unload_rear, 0.0, 0.97)
@@ -197,8 +223,8 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 	var brake_scale := (1.0 - rear_util) if brake_assist else 1.0
 	var brake_force := brake * brake_force_max * brake_scale * signf(vx) * (1.0 if absf(vx) > 0.1 else 0.0)
 	var fx_request := _drive_force(vx) - brake_force * (1.0 - front_brake_share)
-	var f_front := front_tyre.forces(slip_front, fz_front, -brake_force * front_brake_share, surface_mu * mu_front_scale)
-	var f_rear := rear_tyre.forces(slip_rear, fz_rear, fx_request, surface_mu * mu_rear_scale)
+	var f_front := front_tyre.forces(slip_front, fz_front, -brake_force * front_brake_share, surface_mu * mu_front_scale * grip_front)
+	var f_rear := rear_tyre.forces(slip_rear, fz_rear, fx_request, surface_mu * mu_rear_scale * grip_rear)
 
 	var util_now := clampf(absf(f_rear.y) / maxf(rear_tyre.mu * surface_mu * mu_rear_scale * fz_rear, 1.0), 0.0, 1.0)
 	rear_util += (util_now - rear_util) * (1.0 - exp(-dt / (2.0 * wt_tau)))
@@ -220,6 +246,7 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 	var f_world := fwd * f_body.x + right * f_body.y + drag + roll + surf_drag
 	var torque := a * f_front_body.y - b * f_rear.y
 	ax_body += (f_world.dot(fwd) / mass - ax_body) * (1.0 - exp(-dt / wt_tau))
+	ay_body += (f_world.dot(right) / mass - ay_body) * (1.0 - exp(-dt / wt_tau))
 
 	# Semi-implicit Euler.
 	# Gravity along the slope (small-angle: downhill force = m g * gradient). Added here, after ax_body, so it does
