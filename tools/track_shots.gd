@@ -23,8 +23,12 @@ func _build() -> void:
 	var ti := int(OS.get_environment("KG_TRACK")) if OS.get_environment("KG_TRACK") != "" else 2
 	node.menu_select_track(ti)
 	node.menu.close()
+	if OS.get_environment("KG_INDOOR") != "":   # preview any track as an indoor venue
+		node.track.environment = "indoor"
+		node.track.wall_offset = 1.0
+		node._build_track()
 	var tr: TrackData = node.track
-	slug = DriveSession.TRACK_PATHS[ti].get_file().get_basename()
+	slug = DriveSession.TRACK_PATHS[ti].get_file().get_basename() + ("_indoor" if OS.get_environment("KG_INDOOR") != "" else "")
 	# tightest corner: biggest heading change over 24 m
 	var n := tr.points.size()
 	var worst := 0.0

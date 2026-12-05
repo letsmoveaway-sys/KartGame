@@ -21,7 +21,7 @@ const TrackMap := preload("res://scripts/track_map.gd")           # HUD track ma
 const PenaltyHud := preload("res://scripts/penalty_hud.gd")
 const DriverHud := preload("res://scripts/driver_hud.gd")           # speed, lap times and the first-seconds hint
 const Replay := preload("res://scripts/replay.gd")                 # replay with TV-style cameras
-const WALL_OFFSET := DriveSession.WALL_OFFSET   # tyre wall distance from the track edge, m (collision uses the same)
+var WALL_OFFSET := DriveSession.WALL_OFFSET   # tyre wall distance from the track edge, m (collision uses the same); set per track in _build_track (indoor circuits are close)
 const WALL_HEIGHT := 0.7
 const GROUND_SIZE := 3000.0
 
@@ -462,7 +462,14 @@ func _build_track() -> void:
 	tree_chunks.clear()
 	tyre_mm = null
 	crowd_mm = null
+	WALL_OFFSET = track.wall_offset
+	var indoor := IndoorVenue.is_indoor(track)
 	_build_terrain()
+	if indoor:
+		ground.visible = false
+		terrain_root.visible = false
+		track_root.add_child(IndoorVenue.build(track))
+	_indoor_env(indoor)
 	var half := track.width * 0.5
 	var asphalt := func(_i: int) -> Color: return Color(0.075, 0.075, 0.08)
 	var kerb := func(i: int) -> Color: return Color(0.70, 0.04, 0.04) if i % 2 == 0 else Color(0.85, 0.85, 0.85)
@@ -488,10 +495,11 @@ func _build_track() -> void:
 				Color.WHITE if (r + c) % 2 == 0 else Color(0.03, 0.03, 0.03), line_root)
 			sqm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_build_gantry(half, sp3, sp["heading"])
-	_build_lamps(half)
-	_build_props(half)
-	_build_scenery()
-	if FURNITURE and not session.arena:
+	if not indoor:
+		_build_lamps(half)
+		_build_props(half)
+		_build_scenery()
+	if FURNITURE and not session.arena and not indoor:
 		_build_furniture(half)   # B4: grid, pit lane, timing tower, spectator bank, fences, banners
 	_flush_boxes()
 	_build_minimap_points()
@@ -500,6 +508,19 @@ func _build_track() -> void:
 
 ## Stacked tyre barriers (3 high) on both sides, black with white-painted runs. One MultiMesh, about 15,000 tyres.
 ## Tyres that would sit close to another part of the track (the spiral) are skipped.
+## Switches the lighting between an indoor venue and the outdoor sky (the style code is re-applied for outdoors).
+func _indoor_env(on: bool) -> void:
+	if env_ref == null:
+		return
+	IndoorVenue.apply_env(env_ref, sun_ref, on)
+	if not on and _was_indoor:
+		_apply_style()
+	_was_indoor = on
+
+
+var _was_indoor := false
+
+
 func _build_tyre_walls(half: float) -> void:
 	var spacing := 0.55
 	var base_y := 0.0 if FileAccess.file_exists(ASSETS + "props/tyre_barrier.glb") else 0.1
@@ -1345,6 +1366,8 @@ func _apply_style() -> void:
 	if vignette:
 		vignette.visible = arcade
 		arcade_hud.visible = arcade
+	if IndoorVenue.is_indoor(track):
+		IndoorVenue.apply_env(env_ref, sun_ref, true)
 	if helmet_node:
 		helmet_node.scale = Vector3.ONE * (1.5 if arcade else 1.0)
 	if arcade or _style_touched:

@@ -21,6 +21,10 @@ var outer_surface := "gravel"   # what lies between the kerb and the wall: "grav
 var elevation_file := ""
 ## Optional default kart profile id for this venue (JSON key "kart_profile", see KartProfiles); "" = Club 100 Junior.
 var kart_profile := ""
+## "indoor" builds a warehouse shell (IndoorVenue); anything else is an outdoor circuit.
+var environment := "outdoor"
+## Barrier distance beyond the tarmac edge, m (JSON "wall_offset"; outdoor circuits keep the global 6 m, indoor ones use about 1 m).
+var wall_offset := 6.0
 
 
 func load_json(path: String) -> bool:
@@ -37,6 +41,8 @@ func load_json(path: String) -> bool:
 	wall_type = str(d.get("wall", "tyres"))
 	elevation_file = str(d.get("elevation_file", ""))
 	kart_profile = str(d.get("kart_profile", ""))
+	environment = str(d.get("environment", "outdoor"))
+	wall_offset = float(d.get("wall_offset", 6.0))
 	outer_surface = str(d.get("outer_surface", "gravel"))
 	_raise_p = PackedFloat32Array()   # surface table is rebuilt lazily for the new centreline
 	_raise_n = PackedFloat32Array()

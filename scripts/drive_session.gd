@@ -601,7 +601,7 @@ func _update_wheels(delta: float, q: Dictionary) -> void:
 		var off: Vector2 = fwd * float(xs[w]) + right * float(ys[w])
 		var lat := track_lateral + off.dot(nr)
 		var sw := track_s + off.dot(tng)
-		var surf := track.surface_at(sw, lat, WALL_OFFSET)
+		var surf := track.surface_at(sw, lat, track.wall_offset)
 		wheel_surface[w] = surf
 		surfs.append(surf)
 		var mu_w: float = SURFACE_MU[surf]
@@ -715,7 +715,7 @@ func update_dirt(dist: float, surfs: Array) -> void:
 ## last_impact_hard, shake, jolt_dir.
 func _collide_walls(delta: float) -> void:
 	var q0 := track.query(kart.position)
-	var limit := track.half_at_s(q0["s"]) + WALL_OFFSET
+	var limit := track.half_at_s(q0["s"]) + track.wall_offset
 	var was_touching := wall_contact
 	wall_contact = false
 	wall_scrape = 0.0
@@ -747,7 +747,7 @@ func _collide_walls(delta: float) -> void:
 			if dist < 0.001:
 				continue
 			var n := -off / dist                                       # wall normal, pointing back at the track
-			var pen := dist - (track.half_at_s(q["s"]) + WALL_OFFSET)
+			var pen := dist - (track.half_at_s(q["s"]) + track.wall_offset)
 			var vn := (kart.velocity + Vector2(-kart.yaw_rate * r.y, kart.yaw_rate * r.x)).dot(n)
 			var pred := pen + maxf(-vn, 0.0) * delta
 			cands.append([r, n, pen, pred])
