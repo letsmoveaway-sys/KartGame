@@ -1,0 +1,11 @@
+# Warden Law (Karting North East): research
+
+Sources: data/osm/kart_warden_law.osm, KartDirectory SVGs (reference/kart_warden_law/kd_*.svg, tools/kd_register.py), Club 100 onboard (YouTube Jbtn81z89nI, contact sheet), Esri z19 aerial.
+
+- **Main circuit = closed OSM way 732433257, 1102 m (83 nodes, karting, oneway).** KartDirectory: 1200 m circuit / 14 corners; Family circuit 850 m / 9 corners. The 1200 m map registers to the way at **0.44 m**, the drawn blue line is **1094 m** at the fitted scale, so the OSM loop IS the 1200 m layout and the published 1200 m is nominal (+9 %). The Family map fits the same way and measures 782 m (a shorter variant with cut-throughs, not built).
+- Other OSM ways: 913615011-016 (28-49 m each, the cut-throughs between the two layouts), 913615017 "350 metre training circuit" (235 m), and way 1067003625 (834 m, no tags) with a bridge 1067003623 (18 m): those are NOT karting (they lie ~300 m west of the kart track, a different circuit), so no flyover on the kart loop.
+- **Start/finish: 63 m along way 732433257**, lat 54.8482031, lon -1.4228841 (KD tick 0.2 m off the way). The aerial shows a white painted line across the track at the end of the painted grid boxes in front of the pit building; onboard starts on the grid at 0 s and finishes at 62 s.
+- **Direction: OSM order, confidence medium-high.** Clockwise loop (net -360 deg). Corner order from S/F in OSM order: R119 (94-186 m), L29, R106, R96, L116 (342-410 m), L178 (446-532), R141, R69, ... The onboard shows: pit building left on the grid, right-hand bend at 4-6 s, rights through 8-12 s, then a left with a cone on the inside at 18 s.
+- **Corner list (m from S/F)**: R119 94-186, L29 186-224, R106 224-280, R96 280-320, L116 342-410, L178 446-532, R141 532-596, R69 596-650, L32 650-688, R52 714-762, R174 792-870, L72 870-926, L149 926-1006, R142 1006-1072.
+- **Width**: S/F painted line ~8 m long; mask median 4.4-4.5 m (biased low by shadow/kerbs). Use **7 m (6-8.5)** on the main straight, ~6 m elsewhere.
+- **Kerbs/barriers**: red/white kerbs on apexes, blue/white kerbs (blue-white striped barriers) on the outside, black **tyre walls** on the outside of most corners, cones on inside apexes, rumble strip of grey ridged kerb at 14 s, grass and gravel-sand run-offs, long covered pit/race-control building with roof deck on the start straight.

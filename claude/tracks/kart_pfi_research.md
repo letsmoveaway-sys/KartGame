@@ -30,7 +30,7 @@ So the up-ramp is long and gentle (~115 m, 3.4 m), the down-ramp is shorter and 
 
 ## Start/finish and pit
 - The Panorama / Dummy Grid building (OSM 479337136) is at 313 m along the loop, Race Control 358, Grand Stand 358. The pit lane exit joins at **358 m** (node 2483650497), the entry leaves at **98 m** (node 4724411524), the covered stretch runs under the Panorama room. 
-- **Start/finish line best estimate: about 340-358 m along way 1208588290 (about 45-65 m before the end of Sector 3), level with the Race Control / Grand Stand at the end of the pit straight, just before the pit exit merges.** Onboard frames show the grid markings and white painted lines (kart-width boxes) beside the long pit building at 52-54 s, which is where this lands. No published coordinate; Dan can nudge it by a few metres.
+- **Start/finish: first node of way 1208588289 (start of Sector 1, loop m 404, node 2483650493), best estimate +-15 m.** Evidence: KartDirectory S/F tick on its 1382 m International (Owners) map is 8 m after that node and on the Rental/National/Original maps 384 m along Sector 3 (20 m before it) (tools/kd_register.py, fit 2.0 m / 6 m); the mapper splits Sector 3 / Sector 1 here as at Rowrah (Sector 1 starts at S/F). Pit exit joins at 358 m, pit entry at 98 m. Earlier estimate (340-358 m) superseded.
 - Pit lane length 202 m (129 + 39 + 34 m).
 
 ## Width (aerial z19, 0.18 m/px, `tools/measure_track_width.py`, 237 usable samples)
