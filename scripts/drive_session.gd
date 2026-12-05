@@ -39,7 +39,7 @@ const ELEVATION_PHYSICS := true   # gravity along the track slope (does nothing 
 # "trust" note in the file). The raw LiDAR version is kart_silverstone_gp.lidar2022.json. Set false for a flat track.
 const LIDAR_ELEVATION := true
 const LIDAR_PATH := "res://data/tracks/kart_silverstone_gp.planning2022.json"
-const WALL_OFFSET := 2.5        # tyre wall distance beyond the track edge, m (3D view draws walls here)
+const WALL_OFFSET := 6.0        # tyre wall distance beyond the track edge, m (3D view draws walls here)
 const WALL_RESTITUTION := 0.15  # tyre walls are soft: little bounce
 const WALL_FRICTION := 0.35     # tangential impulse as a fraction of the normal impulse
 const KART_HALF_WIDTH := 0.6

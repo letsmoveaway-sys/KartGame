@@ -22,7 +22,7 @@ const RUNOFF_WIDTH := 1.4        # painted run-off beyond the kerb on corner out
 const STEP := 1.0                # resampling step of the surface meshes along the lap, m
 
 # Vertex colour: rgb = base tint, alpha = surface kind (the shader decodes round(alpha * 5)).
-const C_TARMAC := Color(0.075, 0.075, 0.08, 0.0)        # 0 tarmac
+const C_TARMAC := Color(0.105, 0.105, 0.11, 0.0)        # 0 tarmac
 const C_KERB_FLAT := Color(0.80, 0.80, 0.78, 0.2)       # 1 flat concrete kerb
 const C_KERB_RED := Color(0.70, 0.04, 0.04, 0.4)        # 2 raised apex kerb (with rumble ribs)
 const C_KERB_WHITE := Color(0.85, 0.85, 0.85, 0.4)
@@ -297,11 +297,38 @@ const SKY_SHADER := """
 shader_type sky;
 uniform sampler2D hdri : filter_linear, repeat_enable;
 uniform float exposure = 1.0;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 5; i++) {
+		v += a * vnoise(p);
+		p = p * 2.03 + vec2(1.7, 9.2);
+		a *= 0.5;
+	}
+	return v;
+}
 void sky() {
 	vec3 d = EYEDIR;
 	float u = atan(d.x, d.z) / TAU + 0.5;
 	float v = acos(clamp(d.y, -1.0, 1.0)) / PI;
 	vec3 col = min(texture(hdri, vec2(u, v)).rgb, vec3(24.0)) * exposure;
+	if (d.y > 0.0) {
+		// M1a: overcast British look: grey broken cloud deck with brighter gaps near the horizon, as in the onboard footage
+		vec2 cuv = d.xz / (d.y + 0.25) * 1.3;
+		float cl = fbm(cuv + vec2(3.0, 7.0));
+		float lum = dot(col, vec3(0.299, 0.587, 0.114));
+		vec3 deck = mix(vec3(0.30, 0.32, 0.37), vec3(0.78, 0.78, 0.80), smoothstep(0.30, 0.75, cl));
+		deck = mix(deck, vec3(0.88, 0.80, 0.70), 0.35 * smoothstep(0.55, 0.0, d.y) * smoothstep(0.35, 0.7, cl));
+		float k = smoothstep(0.0, 0.1, d.y);
+		col = mix(col, deck * (0.8 + 0.4 * min(lum, 1.0)), 0.85 * k);
+	}
 	if (d.y < 0.0) {
 		col = mix(col, vec3(0.62, 0.70, 0.78), smoothstep(0.0, -0.05, d.y));
 	}
@@ -479,10 +506,12 @@ static func build_surfaces(parent: Node3D, track: TrackData, mat: ShaderMaterial
 			return C_KERB_FLAT
 		parent.add_child(_ribbon(S, kerb_pts, kerb_col, mat))
 		# Gravel from the kerb to the tyre wall
+		var gravel_on := track.outer_surface != "grass"   # grass run-off: the ground mesh already is grass
 		var gravel_pts := func(i: int) -> Array:
 			return [Vector2(sd * (halfs[i] + KERB_WIDTH), 0.004), Vector2(sd * (halfs[i] + wall_offset), 0.004)]
 		var gravel_col := func(_i: int, _k: int) -> Color: return C_GRAVEL
-		parent.add_child(_ribbon(S, gravel_pts, gravel_col, mat))
+		if gravel_on:
+			parent.add_child(_ribbon(S, gravel_pts, gravel_col, mat))
 		# Painted run-off beyond the kerb on the outside of corners (width follows the corner, 0 elsewhere)
 		var runoff_pts := func(i: int) -> Array:
 			var a := halfs[i] + KERB_WIDTH
