@@ -2,13 +2,14 @@ extends SceneTree
 ## Every real imported track (not the test circuit): loads, loop length and elevation look sane, a 3D scene is not
 ## needed here, and the AI drives 3 clean laps on the balanced preset. Prints the lap time so the gap to the real
 ## circuit is on record. Run: run_tracks.bat -> tracks_results.txt (or godot --headless -s res://tools/tracks_test.gd).
-## Real published lengths in metres are listed in REAL_LENGTH; a loop more than 15% off is flagged.
+## Real published lengths (m) in REAL_LENGTH where a source gives one (Rowrah and Glan y Gors: none found yet); more than 15% off fails.
 
 const DT := 1.0 / 120.0
 const REAL_LENGTH := {
 	"kart_silverstone_gp": 1377.0,
 	"kart_warden_law": 1200.0,
 	"kart_whilton_mill": 1190.0,
+	"kart_pfi": 1382.0,
 }
 var fails := 0
 

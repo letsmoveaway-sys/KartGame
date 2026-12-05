@@ -71,6 +71,18 @@ def join(way_ids, ways):
     return chain[:-1]
 
 
+def smooth_loop(pts, factor=1.0):
+    """Periodic interpolating spline through the nodes: rounds corners that a sparse OSM trace cut (e.g. 13 m node spacing)."""
+    import numpy as np
+    from scipy.interpolate import splprep, splev
+    a = np.array(pts + [pts[0]])
+    tck, _ = splprep([a[:, 0], a[:, 1]], s=0, per=True)
+    total = sum(math.dist(pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts)))
+    u = np.linspace(0, 1, max(200, int(total / 0.5)), endpoint=False)
+    x, y = splev(u, tck)
+    return list(zip(x.tolist(), y.tolist()))
+
+
 def to_xy(lat, lon, o):
     x = math.radians(lon - o[1]) * R * math.cos(math.radians(o[0]))
     y = -math.radians(lat - o[0]) * R
@@ -126,6 +138,7 @@ def main():
     ap.add_argument("--origin", default="")
     ap.add_argument("--spacing", type=float, default=4.0)
     ap.add_argument("--reverse", action="store_true")
+    ap.add_argument("--smooth", action="store_true", help="spline through the nodes before resampling (sparse traces)")
     ap.add_argument("--start-index", type=int, default=0)
     ap.add_argument("--start", default="", help='"auto" = start 40 m before the middle of the longest straight (a GUESS: replace with the real line)')
     ap.add_argument("--width", type=float, default=8.0)
@@ -144,6 +157,8 @@ def main():
     xy = [to_xy(la, lo, o) for la, lo in ll]
     if a.reverse:
         xy = xy[::-1]
+    if a.smooth:
+        xy = smooth_loop(xy)
     pts, total = resample(xy, a.spacing)
     if a.start == "auto":
         a.start_index = auto_start(pts, a.spacing)
