@@ -147,6 +147,21 @@ void fragment() {
 			alb *= 1.0 - 0.40 * rub;
 			alb *= 1.0 - 0.30 * marks;
 			rough -= 0.14 * rub;
+			// Worn tarmac: hairline cracks, dusty edges, loose rubber and grit off the racing line, bleached aggregate.
+			float crk_fade = clamp(1.0 - length(fwidth(p)) * 6.0, 0.0, 1.0);
+			float cr1 = 1.0 - abs(vnoise(p * 0.55 + vec2(11.0, 4.0)) * 2.0 - 1.0);
+			float cr2 = 1.0 - abs(vnoise(p * 1.7 + vec2(3.0, 19.0)) * 2.0 - 1.0);
+			float crack = smoothstep(0.955, 0.985, cr1) * smoothstep(0.35, 0.6, vnoise(p * 0.09)) + 0.6 * smoothstep(0.965, 0.99, cr2) * smoothstep(0.55, 0.75, vnoise(p * 0.2 + vec2(5.0, 1.0)));
+			alb *= 1.0 - 0.32 * clamp(crack, 0.0, 1.0) * crk_fade;
+			float off_line = smoothstep(1.0, 2.4, abs(dl)) * (1.0 - UV2.y * 0.5);
+			float grit = smoothstep(0.55, 0.85, vnoise(p * 7.0)) * crk_fade;
+			alb *= 1.0 + 0.16 * grit * off_line;
+			float hw2 = v_half > 0.5 ? v_half : half_width;
+			float dust = smoothstep(hw2 - 1.6, hw2 - 0.2, abs(lat)) * (0.5 + 0.5 * vnoise(p * 0.8));
+			alb = mix(alb, alb * 1.25 + vec3(0.012, 0.011, 0.008), dust * 0.55);
+			float bleach = smoothstep(0.5, 0.85, vnoise(p * 0.045 + vec2(30.0, 7.0)));
+			alb *= 1.0 + 0.10 * bleach * (1.0 - UV2.y);
+			rough = min(1.0, rough + 0.10 * dust);
 			// White edge lines, 0.15 m wide just inside the tarmac edge, slightly worn.
 			float w = max(fwidth(lat), 0.002);
 			float hw = v_half > 0.5 ? v_half : half_width;

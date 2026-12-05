@@ -609,6 +609,9 @@ func _build_scenery() -> void:
 	var buckets: Array = []
 	for i in tree_meshes.size():
 		buckets.append([])
+	var bcols: Array = []
+	for i in tree_meshes.size():
+		bcols.append([])
 	var leaf := StandardMaterial3D.new()
 	leaf.albedo_color = Color(0.13, 0.28, 0.10)
 	leaf.roughness = 1.0
@@ -637,6 +640,7 @@ func _build_scenery() -> void:
 			else:
 				var kind := rng.randi() % tree_meshes.size()
 				var sc := rng.randf_range(0.8, 1.35)
+				bcols[kind].append(_tree_tint(rng))
 				buckets[kind].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.15), sc)),
 					Vector3(tp.x, _gy(tp), tp.y)))
 	# Tree lines (B2): rows parallel to the track with gaps, as in the drone footage (about two thirds oaks).
@@ -648,14 +652,18 @@ func _build_scenery() -> void:
 			var tkind := (rng.randi() % 2) if rng.randf() < 0.65 else (2 + rng.randi() % 2)
 			tkind = mini(tkind, tree_meshes.size() - 1)
 			var tsc := rng.randf_range(0.85, 1.4)
+			bcols[tkind].append(_tree_tint(rng))
 			buckets[tkind].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(tsc, tsc * rng.randf_range(0.9, 1.15), tsc)),
 				Vector3(tp.x, _gy(tp), tp.y)))
 	for kind in buckets.size():
 		var list: Array = buckets[kind]
 		if list.is_empty():
 			continue
-		for ch in _add_chunked(tree_meshes[kind], list, [], null, 200.0, 900.0, true):
-			tree_chunks.append([ch[2], ch[0], kind >= 2, ch[1]])
+		for ch in _add_chunked(tree_meshes[kind], list, bcols[kind], null, 200.0, 900.0, true):
+			var pcols: Array = []
+			for id in ch[1]:
+				pcols.append(bcols[kind][id])
+			tree_chunks.append([ch[2], ch[0], kind >= 2, ch[1], pcols])
 			if quality == 2:
 				(ch[2] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Buildings: a glass-fronted clubhouse facing the circuit, a blue hall and a low workshop.
@@ -664,8 +672,8 @@ func _build_scenery() -> void:
 	if club == null:
 		_box(Vector3(150.0, 14.0, 26.0), Vector3(c.x, 7.0, south), Color(0.80, 0.82, 0.86), track_root)
 		_box(Vector3(150.0, 4.0, 0.6), Vector3(c.x, 9.0, south - 13.2), Color(0.25, 0.45, 0.65), track_root)
-	_box(Vector3(60.0, 18.0, 40.0), Vector3(c.x - 110.0, 9.0, south + 30.0), Color(0.42, 0.45, 0.50), track_root)
-	_box(Vector3(40.0, 8.0, 25.0), Vector3(c.x + 95.0, 4.0, south + 10.0), Color(0.75, 0.75, 0.72), track_root)
+	_dress_building(Vector3(c.x - 110.0, 0.0, south + 30.0), Vector3(60.0, 18.0, 40.0), Color(0.42, 0.45, 0.50), 2)
+	_dress_building(Vector3(c.x + 95.0, 0.0, south + 10.0), Vector3(40.0, 8.0, 25.0), Color(0.75, 0.75, 0.72), 1)
 
 
 # ---------------------------------------------------------------- B4: track furniture (grid, pit lane, tower, banking, fences)
@@ -1372,6 +1380,10 @@ func _recolour() -> void:
 			for j in ids.size():
 				var pick: int = (ids[j] * 7 + j) % autumn.size()
 				tmm.set_instance_color(j, autumn[4 if (tc[2] and pick < 2) else pick])
+		else:
+			var pc: Array = tc[4]
+			for j in mini(tmm.instance_count, pc.size()):
+				tmm.set_instance_color(j, pc[j])
 	for n in arcade_only:
 		n.visible = arcade
 	_refill_boxes()
@@ -2227,3 +2239,48 @@ func menu_closed() -> void:
 	chase_ready = false
 	_pose_kart(0.0)
 	_update_camera(0.0, true)
+
+
+## Per-tree colour variation (multiplies the baked leaf colour): darker or lighter, a few going yellow or brown so a
+## tree line stops looking like copies of four models.
+func _tree_tint(rng: RandomNumberGenerator) -> Color:
+	var v := rng.randf_range(0.78, 1.14)
+	var r := rng.randf()
+	if r < 0.14:
+		return Color(v * 1.18, v * 1.04, v * 0.70)     # yellowing
+	if r < 0.20:
+		return Color(v * 1.30, v * 0.92, v * 0.62)     # autumn brown
+	return Color(v * rng.randf_range(0.92, 1.06), v, v * rng.randf_range(0.88, 1.05))
+
+
+## A plain shed with some life on it: roof edge, vertical cladding ribs, a window band or roller doors on the face that
+## looks at the track (-z), a plinth and roof units. kind 1 = workshop (roller doors), 2 = hall (window band).
+## base is the ground-level centre of the footprint.
+func _dress_building(base: Vector3, size: Vector3, col: Color, kind: int) -> void:
+	var h := size.y
+	var fz := base.z - size.z * 0.5            # the front face
+	_box(size, base + Vector3(0.0, h * 0.5, 0.0), col, track_root)
+	_box(Vector3(size.x + 0.8, 0.5, size.z + 0.8), base + Vector3(0.0, h + 0.25, 0.0), col.darkened(0.45), track_root)   # roof edge
+	_box(Vector3(size.x + 0.2, 0.9, size.z + 0.2), base + Vector3(0.0, 0.45, 0.0), col.darkened(0.35), track_root)       # plinth
+	var rib_col := col.darkened(0.14)
+	var n := int(size.x / 2.5)
+	for i in n:
+		var x := base.x - size.x * 0.5 + (float(i) + 0.5) * size.x / float(n)
+		_box(Vector3(0.12, h - 1.4, 0.1), Vector3(x, h * 0.5 + 0.2, fz - 0.04), rib_col, track_root)
+	if kind == 2:
+		var glass := Color(0.10, 0.17, 0.24)
+		_box(Vector3(size.x * 0.86, h * 0.16, 0.12), Vector3(base.x, h * 0.66, fz - 0.07), glass, track_root)
+		_box(Vector3(size.x * 0.86, h * 0.16, 0.12), Vector3(base.x, h * 0.40, fz - 0.07), glass, track_root)
+		_box(Vector3(size.x * 0.30, 3.2, 0.2), Vector3(base.x - size.x * 0.3, 2.2, fz - 0.1), Color(0.62, 0.02, 0.04), track_root)   # red entrance
+	else:
+		var door := Color(0.26, 0.30, 0.34)
+		var nd := 3
+		for i in nd:
+			var x := base.x - size.x * 0.5 + (float(i) + 0.5) * size.x / float(nd)
+			_box(Vector3(size.x / float(nd) * 0.62, h * 0.62, 0.14), Vector3(x, h * 0.34 + 0.6, fz - 0.08), door, track_root)
+			_box(Vector3(size.x / float(nd) * 0.66, 0.18, 0.18), Vector3(x, h * 0.65 + 0.7, fz - 0.1), col.darkened(0.5), track_root)
+	# roof units: a couple of extract boxes and a flue
+	var rc := col.lightened(0.05)
+	_box(Vector3(3.2, 1.3, 2.2), base + Vector3(-size.x * 0.22, h + 0.65, -size.z * 0.1), rc, track_root)
+	_box(Vector3(2.4, 1.0, 2.0), base + Vector3(size.x * 0.18, h + 0.5, size.z * 0.12), rc, track_root)
+	_box(Vector3(0.35, 2.2, 0.35), base + Vector3(size.x * 0.05, h + 1.1, -size.z * 0.2), Color(0.38, 0.38, 0.40), track_root)
