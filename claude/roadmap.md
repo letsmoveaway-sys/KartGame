@@ -8,7 +8,7 @@ Reference frames: reference/m1a/ (laptop only, git-ignored). Game shots: run_sho
 - [x] Overcast cloud sky, lighter tarmac (Sonnet)
 - [x] Grass run-off beyond kerb, tyre walls moved back 2.5 -> 6.0 m (Dan approved) (Sonnet)
 - [x] Darker patchy grass, plain white concrete kerbs, tarmac repair patches (Sonnet)
-- [ ] Broader kart nose with livery, driver's shoe in view: needs kart rebuilt in Blender (tools/blender/build_kart.py) (Opus)
+- [ ] Broader kart nose with livery, driver's shoe in view: needs kart rebuilt in Blender (tools/blender/build_kart.py) (Opus). Tried moving the camera back/up instead: nose floats with a gap, so reverted; the model needs a real front fairing
 - [ ] Lamp posts, tyre wall spacing/size, distant buildings (still low-poly) (Sonnet)
 - [ ] FOV check against real frames (Opus if it needs a lens model)
 
