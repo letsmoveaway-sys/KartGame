@@ -268,7 +268,7 @@ for s, sn in ((1, "L"), (-1, "R")):
 
 def suit_arm(p, n, mat=""):
     if mat == "Livery_Glove":
-        return ACCENT if n.z > 0.88 else GLOVE                   # black glove, red stripe over the back of the hand
+        return ACCENT if n.z > 0.55 else GLOVE                   # black glove, red stripe over the back of the hand
     s = 1 if p.y > 0 else -1
     if (p - HAND[s]).length < 0.075:
         return ACCENT                                            # suit cuff
