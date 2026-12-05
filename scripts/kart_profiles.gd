@@ -15,7 +15,7 @@ const PROFILES := {
 	"club100_junior": {
 		"name": "Club 100 Junior (Rotax Junior MAX 125)",
 		"short": "Club 100 Junior",
-		"info": "Rotax 125 two-stroke, 140 kg with driver, KE1 tyres. The original game kart.",
+		"info": "Rotax 125 two-stroke, 130 kg with driver (Super-Lightweight class), KE1 tyres. The original game kart.",
 	},
 	"daytona_dmax": {
 		"name": "Daytona DMAX (Birel ART N35-ST, Rotax Junior 125)",

@@ -16,7 +16,7 @@ const GRIP_SCALE := 1.5
 
 const UNCONFIRMED_VALUES := {
 	"wheelbase": "1.07 m and 1.41 m rear track are the Birel N-35 XR ST rental chassis figures; Club100 runs the N35X, which was assumed to match.",
-	"mass": "140 kg = Club100 Junior Lightweight driver class (70 kg driver incl. kit; Super-LW is 60 kg) + about 70 kg kart. Kart weight is the CIK minimum, not measured. Oli's class decides the real figure.",
+	"mass": "130 kg = Club100 Junior Super-Lightweight (60 kg driver incl. kit, Oli's class) + about 70 kg kart. Kart weight is the CIK minimum, not measured. Lightweight would be 140 kg.",
 	"overall_ratio": "6.5 is 12/78 sprockets from a Rotax manual example. Club100 does not publish gearing (Rotax finals Junior MAX run 13/73-75, ratio 5.6-5.8). Ask the club or read it off the kart.",
 	"rev_limit": "14800 rpm from a sim site; the Rotax datasheets give no limiter figure.",
 	"clutch_rpm": "7000 rpm full lock-up is a guess. Only the 4000 rpm engagement is published.",
@@ -25,7 +25,7 @@ const UNCONFIRMED_VALUES := {
 }
 
 # --- Chassis (placeholders) ---
-var mass := 140.0               # kart + junior driver, kg. CIK OK-Junior minimum, stand-in for Club100 (UNCONFIRMED)
+var mass := 130.0               # kart + driver, kg: Oli is Club100 Junior Super-Lightweight (60 kg driver incl. kit, ballast on the kart) + about 70 kg kart (kart weight is the CIK minimum, not measured)
 var wheelbase := 1.07           # m, Birel ART N-35 XR ST rental chassis table (Club100 uses the N35X; its own table was not found) (SOURCED, near)
 var rear_weight_share := 0.55   # fraction of weight on rear axle
 var yaw_gyration := 0.5         # radius of gyration, m (inertia = m * k^2)
@@ -65,7 +65,7 @@ var torque_curve: Array[Vector2] = [
 # set high enough that rear tyre grip is what limits braking, and the video shows hard braking zones losing about 40 km/h per
 # second (about 1 g), so the rear tyre grip is what has to be right. front_brake_share is kept as a knob (0 = real kart); the
 # old 0.40 was a workaround for low tyre grip.
-var brake_force_max := 1450.0   # N at full pedal, all on the rear axle; tyre grip is what actually limits it
+var brake_force_max := 1350.0   # N at full pedal, all on the rear axle; tyre grip is what actually limits it
 var front_brake_share := 0.0    # fraction of the brake force on the front axle (real Club100 kart: 0)
 
 # --- Weight transfer (longitudinal) ---

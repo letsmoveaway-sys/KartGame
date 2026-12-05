@@ -3,7 +3,7 @@
 ## Applied 2026-12-05 (Sonnet)
 - Clutch: grabs from 4000 rpm (sourced), full lock-up stays 7000 (guess). Feather throttle no longer launches the kart.
 - Brakes: rear only (front share 0). To keep about 0.9 g stopping, tyre grip was raised: rear mu 1.2 -> 1.8, front 1.5-1.65 by preset (same front/rear ratio as before). Tuned, no KE1 figure exists.
-- Mass 140 kg (Junior LW 70 kg driver + about 70 kg kart), wheelbase 1.07 m and rear track 1.41 m (Birel N-35 XR ST rental table, the N35X is assumed the same).
+- Mass 130 kg (Oli is Junior Super-LW: 60 kg driver + about 70 kg kart; 140 kg for Lightweight), wheelbase 1.07 m and rear track 1.41 m (Birel N-35 XR ST rental table, the N35X is assumed the same).
 - power_scale 0.43 -> 0.48 and cda 0.45 -> 0.50, refitted on the best-acceleration envelope of the onboard speed trace (2 to 2.5 m/s2 at 10-14 m/s, 1.8 at 16-20, 1.2 at 22, 0.6-0.9 at 24-25). Flat out about 95 km/h (video 93). The torque curve shape is still a guess, so the match is within about 0.3 m/s2.
 - Still unconfirmed, flagged in `KartPhysics.UNCONFIRMED_VALUES`: Club100 Junior weight, sprockets (overall_ratio), rev limit, lock-up rpm, torque curve shape, rear weight share.
 - New (all ESTIMATES): solid axle with inner rear wheel lift (onset 1.0 g, full 1.3 g), axle scrub, tyre temperature (best 55 C) and wear, marbles off the racing line.
@@ -18,6 +18,8 @@
   - Clutch: Motorsport UK Karting Yearbook 2026 D2.4 repeats "engage at 4000 rpm maximum" for the Junior MAX. Other class weight (Motorsport UK Rotax Junior Max, D2.7.2): 145 kg including driver, a general UK class rule, not Club100.
 
 - Update 2026-12-05 (N35X): wheelbase 1.045 -> 1.07 m, track_width (lateral transfer) 1.20 -> 1.41 m, from the Birel rental brochure's N-35 XR ST table (front track 1.208 m, 40 mm axle, rear hydraulic 180 mm disc, so rear-only braking still fits) [Birel rental brochure](https://www.birelart.com/assets/elfinder-2/files/download/brochure/rental_gasoline_web.pdf). Its 140 kg weight is a complete rental kart and not usable. Power: Club100 says "20hp", so a new `engine_derate = 20/23 = 0.87` multiplies the datasheet torque; power_scale was refit to 0.55 so the product stays 0.48 (the video-fitted figure). Lap unchanged: AI 75.3 s vs video 72.0 s, top speed 95 km/h.
+
+- Oli is Junior Super-Lightweight (Dan, 2026-12-05): mass 130 kg, pedal brake force 1450 -> 1350 N so stops stay about 1.1 g (video 1.13 g). AI lap 74.65 s vs video 72.0 s.
 
 Original research notes follow.
 
