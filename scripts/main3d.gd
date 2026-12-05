@@ -1764,6 +1764,17 @@ func _pose_kart(delta: float) -> void:
 	# Kerb hops (C10): the kart rises and tilts with the wheels that are up (rotation about +x lifts the left side, so the sign flips).
 	kart_node.position = Vector3(kart.position.x, session.ground_y + session.hop_lift, kart.position.y)
 	kart_node.rotation = Vector3(roll - session.hop_roll, -kart.heading, pitch)
+	# Solid axle (physics): the inner rear wheel comes up in quick corners. spinners 2 and 3 are the rear wheels.
+	for i in [2, 3]:
+		if i < spinners.size():
+			var piv := spinners[i].get_parent() as Node3D
+			if piv:
+				if not piv.has_meta("rest_y"):
+					piv.set_meta("rest_y", piv.position.y)
+				var up := 0.0
+				if signf(piv.position.z) == kart.inner_lift_side:
+					up = kart.inner_lift * 0.035
+				piv.position.y = float(piv.get_meta("rest_y")) + up
 	for p in front_pivots:
 		p.rotation.y = -kart.steer
 	if steering_wheel:

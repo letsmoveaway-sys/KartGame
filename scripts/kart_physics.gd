@@ -73,6 +73,16 @@ var wt_tau := 0.06              # s, weight transfer is not instant (chassis pit
 var lateral_transfer := true
 var track_width := 1.20         # m, rear track of a Club100 kart is about 1.2-1.4 (placeholder)
 var load_sensitivity := 0.25    # fractional grip loss per (load shift / wheel load)^2; 0 = no effect
+# Solid rear axle (Club100 karts have no differential): both rear wheels turn at the same speed, so in a corner the inner
+# wheel is dragged round faster than it wants to go and fights the turn (the kart pushes on). Weight shifts to the outer
+# wheel as lateral g builds; at about onset g the inner wheel starts to come off the ground, and once it is up it no longer
+# scrubs, so the kart frees up and turns in better, at the price of a little rear grip. ALL FOUR NUMBERS ARE ESTIMATES: a
+# real kart lifts the inner rear in most quick corners, but no source gives the g, so check against onboard video.
+var solid_axle := true
+var axle_scrub := 0.15          # peak yaw-resisting torque from the inner rear wheel, as a fraction of its load times half the track
+var lift_onset_g := 1.0         # lateral g where the inner rear wheel starts to lift (ESTIMATE)
+var lift_full_g := 1.3          # lateral g where it is fully off the ground (ESTIMATE)
+var lift_grip_loss := 0.03      # rear grip lost when the inner wheel is fully up (the outer tyre carries it all)
 var brake_assist := true        # keyboard assist: brake force backs off as the rear tyres use grip for cornering
 
 # --- Resistance ---
@@ -150,6 +160,8 @@ var ax_body := 0.0       # smoothed longitudinal acceleration, m/s^2 (drives wei
 var ay_body := 0.0       # smoothed lateral acceleration, m/s^2, positive to the right (drives lateral transfer)
 var lat_shift_front := 0.0   # N moved from inner to outer front tyre (telemetry, always >= 0)
 var lat_shift_rear := 0.0
+var inner_lift := 0.0        # 0 = both rear wheels down .. 1 = inner rear wheel fully lifted (solid axle), smoothed
+var inner_lift_side := 0.0   # +1 right rear wheel is the lifted one (turning right), -1 left
 
 
 func reset(pos: Vector2, new_heading: float) -> void:
@@ -158,6 +170,9 @@ func reset(pos: Vector2, new_heading: float) -> void:
 	velocity = Vector2.ZERO
 	yaw_rate = 0.0
 	ay_body = 0.0
+	inner_lift = 0.0
+	front_tyre.reset_state()
+	rear_tyre.reset_state()
 	steer = 0.0
 
 
@@ -242,6 +257,17 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 		grip_front = 1.0 - load_sensitivity * pow(lat_shift_front / f0f, 2.0)
 		grip_rear = 1.0 - load_sensitivity * pow(lat_shift_rear / f0r, 2.0)
 
+	# Solid axle: the inner rear wheel lifts at high lateral g. Smoothed so it does not flicker at the threshold.
+	var lift_target := 0.0
+	if solid_axle:
+		lift_target = smoothstep(lift_onset_g * g, lift_full_g * g, absf(ay_body))
+		inner_lift += (lift_target - inner_lift) * (1.0 - exp(-dt / 0.05))
+		grip_rear *= 1.0 - lift_grip_loss * inner_lift
+		if absf(ay_body) > 0.5:
+			inner_lift_side = signf(ay_body)   # lateral accel to the right loads the left wheel, so the right one lifts
+	else:
+		inner_lift = 0.0
+
 	# A wheel lifted by a kerb carries no load, so grip on that axle drops while it is in the air.
 	fz_front *= 1.0 - clampf(unload_front, 0.0, 0.97)
 	fz_rear *= 1.0 - clampf(unload_rear, 0.0, 0.97)
@@ -251,8 +277,12 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 	var brake_scale := (1.0 - rear_util) if brake_assist else 1.0
 	var brake_force := brake * brake_force_max * brake_scale * signf(vx) * (1.0 if absf(vx) > 0.1 else 0.0)
 	var fx_request := _drive_force(vx) - brake_force * (1.0 - front_brake_share)
+	grip_front *= front_tyre.grip_factor()
+	grip_rear *= rear_tyre.grip_factor()
 	var f_front := front_tyre.forces(slip_front, fz_front, -brake_force * front_brake_share, surface_mu * mu_front_scale * grip_front)
 	var f_rear := rear_tyre.forces(slip_rear, fz_rear, fx_request, surface_mu * mu_rear_scale * grip_rear)
+	front_tyre.update_state(dt, f_front, slip_front, speed)
+	rear_tyre.update_state(dt, f_rear, slip_rear, speed)
 
 	var util_now := clampf(absf(f_rear.y) / maxf(rear_tyre.mu * surface_mu * mu_rear_scale * fz_rear, 1.0), 0.0, 1.0)
 	rear_util += (util_now - rear_util) * (1.0 - exp(-dt / (2.0 * wt_tau)))
@@ -273,6 +303,13 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 		surf_drag = -velocity / speed * mass * g * (surf_drag0 + surf_drag1 * speed)   # gravel and grass dig in
 	var f_world := fwd * f_body.x + right * f_body.y + drag + roll + surf_drag
 	var torque := a * f_front_body.y - b * f_rear.y
+	if solid_axle and absf(yaw_rate) > 0.01:
+		# The inner wheel is forced to turn faster than it rolls: a drag that grows with the speed difference across the axle
+		# (yaw rate x track) and with the load it carries, and 60% gone once the wheel is up (the outer tyre still fights the axle).
+		var f0 := fz_rear * 0.5
+		var inner_load := maxf(f0 - lat_shift_rear, 0.0) * (1.0 - 0.6 * inner_lift)
+		var slip_ratio := clampf(absf(yaw_rate) * track_width * 0.5 / maxf(absf(vx), 2.0) / 0.05, 0.0, 1.0)
+		torque -= signf(yaw_rate) * axle_scrub * inner_load * track_width * 0.5 * slip_ratio * rear_tyre.mu * (1.0 - clampf(unload_rear, 0.0, 1.0))
 	ax_body += (f_world.dot(fwd) / mass - ax_body) * (1.0 - exp(-dt / wt_tau))
 	ay_body += (f_world.dot(right) / mass - ay_body) * (1.0 - exp(-dt / wt_tau))
 

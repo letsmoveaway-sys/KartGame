@@ -77,6 +77,15 @@ const SURFACE_RUMBLE := [0.0, 0.50, 1.0, 0.60, 0.70, 0.30]       # how much the 
 const DIRT_PICKUP := [0.0, 0.0, 0.0, 0.0, 0.08, 0.04]
 const DIRT_CLEAN_PER_M := 0.001     # 1000 m (about three quarters of a Silverstone GP lap) to clean fully
 const DIRT_GRIP_LOSS := 0.25        # grip lost at full dirt
+# Marbles: bits of worn rubber thrown off the racing line, collecting on the outer part of the tarmac. Density rises from 0
+# at MARBLE_EDGE0 of the half width to 1 at MARBLE_EDGE1; off-line grip falls by MARBLE_GRIP_LOSS x density x marble_buildup
+# (0 = freshly swept track, 1 = end of a long session), and the tyres pick some up, which then costs grip like dirt does.
+# ALL ESTIMATES: no measurements, tuned to be noticeable but not nasty; Dan to try.
+const MARBLE_EDGE0 := 0.55
+const MARBLE_EDGE1 := 0.95
+const MARBLE_GRIP_LOSS := 0.30
+const MARBLE_PICKUP := 0.012        # tyre dirt per metre driven through full marbles
+const MARBLE_DIRT_CAP := 0.4        # marbles alone never dirty the tyres beyond this
 
 # ---- Kerb hop (C10) ----
 # Each wheel is checked against the kerb height under it. A wheel climbing the kerb ramp is thrown up by a fraction
@@ -123,6 +132,9 @@ var has_elev := false       # the current track is not flat
 var surface_id := 0         # worst-grip surface under any wheel (TrackData.SURF_*)
 var rumble := 0.0           # 0..1 kerb/gravel/grass shake, scaled by speed
 var tyre_dirt := 0.0        # 0..1
+var marble_buildup := 0.5   # 0 = clean track .. 1 = fully marbled (set by the session type; changes grip off the racing line)
+var marble_under := 0.0     # marble density under the worst wheel this tick, 0..1 (HUD, sound)
+var _marble_pick := 0.0     # tyre dirt picked up per metre from marbles under the wheels this tick
 var wheel_surface := [0, 0, 0, 0]   # front-left, front-right, rear-left, rear-right
 var wheel_lift := [0.0, 0.0, 0.0, 0.0]      # m each wheel is off the ground (kerb hop)
 var wheel_lift_v := [0.0, 0.0, 0.0, 0.0]
@@ -423,6 +435,13 @@ func reset_surface_state() -> void:
 	kart.surf_drag1 = 0.0
 
 
+## Marble density 0..1 at distance s along the lap, `lateral` m from the centreline: none near the middle (the racing line is
+## kept clean by the traffic), building towards the edges of the tarmac.
+func marble_density(s: float, lateral: float) -> float:
+	var half := maxf(track.half_at_s(s), 0.1)
+	return smoothstep(MARBLE_EDGE0, MARBLE_EDGE1, absf(lateral) / half)
+
+
 ## Wheel-by-wheel check of the surface and the kerb under the kart (C10, C11). `q` is track.query(kart.position).
 ## Sets the grip scales, drag and axle unloading on the kart, and the rumble, hop and dirt outputs.
 func _update_wheels(delta: float, q: Dictionary) -> void:
@@ -445,6 +464,8 @@ func _update_wheels(delta: float, q: Dictionary) -> void:
 	var upset := 0.0
 	var shake_in := 0.0
 	var surfs := []
+	var marble_max := 0.0
+	var marble_sum := 0.0
 	for w in 4:
 		var off: Vector2 = fwd * float(xs[w]) + right * float(ys[w])
 		var lat := track_lateral + off.dot(nr)
@@ -452,13 +473,19 @@ func _update_wheels(delta: float, q: Dictionary) -> void:
 		var surf := track.surface_at(sw, lat, WALL_OFFSET)
 		wheel_surface[w] = surf
 		surfs.append(surf)
-		if float(SURFACE_MU[surf]) < worst_mu:
-			worst_mu = float(SURFACE_MU[surf])
+		var mu_w: float = SURFACE_MU[surf]
+		if surf == TrackData.SURF_TARMAC:
+			var md := marble_density(sw, lat)
+			mu_w *= 1.0 - MARBLE_GRIP_LOSS * md * marble_buildup
+			marble_max = maxf(marble_max, md)
+			marble_sum += md * 0.25
+		if mu_w < worst_mu:
+			worst_mu = mu_w
 			worst = surf
 		if w < 2:
-			mu_sum_f += float(SURFACE_MU[surf])
+			mu_sum_f += mu_w
 		else:
-			mu_sum_r += float(SURFACE_MU[surf])
+			mu_sum_r += mu_w
 		d0 += float(SURFACE_DRAG0[surf])
 		d1 += float(SURFACE_DRAG1[surf])
 		rum = maxf(rum, float(SURFACE_RUMBLE[surf]))
@@ -501,6 +528,8 @@ func _update_wheels(delta: float, q: Dictionary) -> void:
 		kart.velocity *= 1.0 - minf(strike_slow, 0.08)
 	kerb_upset = maxf(kerb_upset * exp(-delta / KERB_UPSET_TAU), upset)
 	shake = maxf(shake, KERB_SHAKE * shake_in)
+	marble_under = marble_max * marble_buildup
+	_marble_pick = marble_sum * marble_buildup * MARBLE_PICKUP
 	var upset_scale := 1.0 - KERB_UPSET_GRIP * kerb_upset
 	kart.mu_front_scale = mu_sum_f * 0.5 * (1.0 - DIRT_GRIP_LOSS * tyre_dirt) * upset_scale
 	kart.mu_rear_scale = mu_sum_r * 0.5 * (1.0 - DIRT_GRIP_LOSS * tyre_dirt) * upset_scale
@@ -538,8 +567,11 @@ func update_dirt(dist: float, surfs: Array) -> void:
 		pick += float(DIRT_PICKUP[sf]) * 0.25
 		if int(sf) >= TrackData.SURF_GRAVEL:
 			hard = false
+	var marble_gain := _marble_pick * dist
 	if pick > 0.0:
-		tyre_dirt = minf(1.0, tyre_dirt + pick * dist)
+		tyre_dirt = minf(1.0, tyre_dirt + pick * dist + marble_gain)
+	elif marble_gain > 0.0 and tyre_dirt < MARBLE_DIRT_CAP:
+		tyre_dirt = minf(MARBLE_DIRT_CAP, tyre_dirt + marble_gain)
 	elif hard:
 		tyre_dirt = maxf(0.0, tyre_dirt - DIRT_CLEAN_PER_M * dist)
 
@@ -689,6 +721,9 @@ func hud_text(keys_line: String) -> String:
 		surf_tag += "   AI DRIVING (F8)"
 	if tyre_dirt > 0.05:
 		surf_tag += "   dirt %.0f%%" % (tyre_dirt * 100.0)
+	if marble_under > 0.1:
+		surf_tag += "   MARBLES"
+	surf_tag += "   tyres F %.0f R %.0f C, wear %.0f%%" % [kart.front_tyre.temp, kart.rear_tyre.temp, kart.rear_tyre.wear * 100.0]
 	return "%3.0f km/h   %5.0f rpm   slip F %4.1f  R %4.1f deg%s%s\nlap %d   %.3f   last %s   best %s\nhandling: %s   %s   %s\n0-60 %s   0-100 %s\ninput: %s   steer %+.2f (raw %+.2f)  thr %.2f  brk %.2f   assists %s\n%s" % [
 		kart.speed * 3.6, kart.rpm, rad_to_deg(kart.slip_front), rad_to_deg(kart.slip_rear),
 		surf_tag, ("   WALL %.0f km/h" % (last_impact * 3.6)) if impact_flash > 0.0 else "", laps + 1, lap_time, fmt.call(last_lap), fmt.call(best_lap),

@@ -12,16 +12,21 @@ Reference frames: reference/m1a/ (laptop only, git-ignored). Game shots: run_sho
 - [ ] Lamp posts, tyre wall spacing/size, distant buildings (still low-poly) (Sonnet)
 - [ ] FOV check against real frames (Opus if it needs a lens model)
 
-## Physics: real values
-- [ ] Clutch engagement at 4000 rpm
-- [ ] Rear-only brakes
-- [ ] Power curve and tyre refit
-- [ ] Confirm Club 100 Junior kart weight
-- [ ] Sprockets and rev limit
-- [ ] Fix the 5 contact_test failures (they fail on main with lateral transfer off too, so they predate weight transfer)
+## Physics: real values (done 2026-12-05, details in claude/physics-values.md)
+- [x] Clutch engagement at 4000 rpm (lock-up 7000 is a guess) (Sonnet)
+- [x] Rear-only brakes; tyre grip raised so it still stops at about 0.9 g (Sonnet, tuning with Opus-style reasoning)
+- [x] Power refit on the speed trace envelope (0.48) and drag (cda 0.50) (Opus-style fit, done by Sonnet)
+- [x] 140 kg CIK stand-in weight, 1.045 m wheelbase
+- [ ] Confirm Club 100 Junior weight, sprockets and rev limit with the club or off Oli's kart (Dan, Sonnet drafts the message). Flagged in KartPhysics.UNCONFIRMED_VALUES
+- [ ] Read the Rotax power graph into a real torque table (Sonnet)
+- [x] The 5 contact_test failures fixed: 3 checks were out of date (flick time at 90 km/h, run-off hop, glance measured through grass drag); lively preset lowered to cg 0.13 so rear-only braking does not spin it (Sonnet)
 
-## Physics: depth
-- [ ] Solid axle behaviour, marbles off the line, tyre temperature and wear
+## Physics: depth (done 2026-12-05, all numbers are estimates to feel out, tools/physics_test.gd)
+- [x] Solid rear axle: inner rear wheel lifts at 1.0-1.3 g (visible in 3D), axle scrub resists turning in slow corners (Sonnet)
+- [x] Marbles: off-line grip loss at the edges of the tarmac, HUD shows MARBLES (Sonnet)
+- [x] Tyre temperature (best 55 C) and wear, shown on the HUD (Sonnet)
+- [ ] Tune with Oli driving: lift onset, marble amount, how fast tyres wear (Dan and Oli)
+- [ ] Marbles that build up lap by lap and sweep clean on the racing line, instead of a fixed setting (Opus)
 
 ## Game
 - [ ] AI opponents
@@ -36,5 +41,4 @@ Import with the skill in .claude/skills/import-kart-track:
 
 ## Known issues
 - The weave spins were fixed by the speed-scaled steering flick (steer_flick_speed_k=2).
-- The 5 contact_test failures are older than weight transfer and not caused by M1a.
 - Autopilot/line-drive laps currently struggle on the Silverstone GP track (not caused by M1a).

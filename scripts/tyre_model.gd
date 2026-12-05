@@ -1,8 +1,9 @@
 class_name TyreModel
 extends RefCounted
 ## Replaceable tyre module. Swap this class (or subclass it) to add load
-## sensitivity, temperature, wear, marbles. The kart only calls forces().
-## All grip numbers are PLACEHOLDERS: no Dunlop KE1 data has been found yet.
+## sensitivity. The kart calls forces() each tick, then update_state() to heat and wear the tyre; grip_factor() is the
+## grip multiplier from temperature and wear that the kart folds into the surface grip. Marbles are on the track side
+## (DriveSession), not here. All grip, heat and wear numbers are ESTIMATES: no Dunlop KE1 data has been found.
 
 var mu := 1.8     # peak friction coefficient (TUNED: the kart sets it per preset; no published Dunlop KE1 figure)
 var B := 14.0     # stiffness factor; peak slip is about 8-9 degrees
@@ -34,3 +35,46 @@ func forces(slip_angle: float, fz: float, fx_request: float, surface_mu: float =
 	var lat_cap := sqrt(maxf(0.0, 1.0 - pow(fx / fmax, 2.0))) * fmax
 	var fy := -lat_cap * sin(C * atan(B * slip_angle))
 	return Vector2(fx, fy)
+
+
+# --- Temperature and wear (one instance = one axle, both tyres together) ---
+var thermal := true
+var ambient := 15.0            # deg C, a cool UK day
+var start_temp := 50.0         # deg C when the session starts (after a warm-up lap)
+var temp := 50.0               # deg C, tyre surface
+var opt_temp := 55.0           # best grip (ESTIMATE; real KE1 window not published)
+var cold_loss := 0.12          # grip lost at 30 K below the best temperature, growing with the square of the gap
+var hot_loss := 0.10           # grip lost at 25 K above it
+var heat_capacity := 5000.0    # J/K for the pair of tyres (about 1.5 kg of rubber each)
+var cool_base := 4.0           # W/K lost to the air standing still...
+var cool_speed := 0.35         # ...plus this much per m/s of speed
+var wear := 0.0                # 0 new .. 1 worn out
+var wear_energy := 6.0e6       # J of sliding work that wears the tyre out; the AI laps of Silverstone GP use about 36 kJ per axle per lap
+var wear_loss := 0.15          # grip lost at wear = 1; 20 laps is wear 0.12, so about 2% (a real kart loses about 1-2% over a race)
+
+
+func reset_state() -> void:
+	temp = start_temp
+	wear = 0.0
+
+
+## Multiplier on grip from temperature and wear, 1.0 = best.
+func grip_factor() -> float:
+	if not thermal:
+		return 1.0
+	var t_loss := 0.0
+	if temp < opt_temp:
+		t_loss = minf(cold_loss * pow((opt_temp - temp) / 30.0, 2.0), 0.3)
+	else:
+		t_loss = minf(hot_loss * pow((temp - opt_temp) / 25.0, 2.0), 0.4)
+	return (1.0 - t_loss) * (1.0 - wear_loss * wear)
+
+
+## Heat and wear from one tick. force: what forces() returned (wheel axes); slip_angle: radians; speed: m/s.
+func update_state(dt: float, force: Vector2, slip_angle: float, speed: float) -> void:
+	if not thermal:
+		return
+	# Sliding power: sideways force times sideways slip speed, plus a little for braking and driving slip.
+	var p := absf(force.y) * speed * absf(sin(slip_angle)) + 0.05 * absf(force.x) * speed
+	temp += (p - (cool_base + cool_speed * speed) * (temp - ambient)) / heat_capacity * dt
+	wear = minf(1.0, wear + p * dt / wear_energy)
