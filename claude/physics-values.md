@@ -10,6 +10,13 @@
 
 - Update 2026-12-05 (later): all tyre grip multiplied by `KartPhysics.GRIP_SCALE = 1.5` (rear mu 2.7, balanced front 2.36), supported by the speed trace vs track curvature (about 1.7 g p95, 2.1 g peak). Stops are now pedal-limited at about 1.1 g (video 1.13 g). AI flying lap 75.2 s vs video 72.0 s.
 
+- Research 2026-12-05 (Sonnet), Club100 Junior details:
+  - Kart is a **Birel N35X** (rental-type chassis, Kelgate K brake, Dellorto 34 mm fixed-jet carb), Rotax Junior MAX, Dunlop KE1, "free revving 20 hp" (so possibly under the 23 hp datasheet figure) [club100.co.uk/about/karts](https://club100.co.uk/about/karts/adult-karts/). Our wheelbase 1.045 m is from the S19 racing chassis, not the N35X.
+  - **Weights** are by driver class with lead ballast on the kart: Junior Super-LW 60 kg (driver must be 41 kg+), Junior LW 70 kg (driver 63 kg+) [FAQs](https://club100.co.uk/about/faqs/). So total = driver class weight + kart (about 70 kg, CIK minimum): about 130 kg Super-LW, 140 kg LW. We use 140. Tell me Oli's class to set it exactly.
+  - **Sprockets**: Club100 publishes nothing (its Junior regulations page says "coming soon"). Closest published Junior MAX figures: Rotax Grand Finals 13 front, 73-75 rear (ratio 5.6-5.8) [RMCGF 2025 tech regs](https://www.eikoms.com/ROTAX/RMCGF/2025_Bahrain/TECHNICAL_REGS_RMCGF2025_JUN_MAX_DD2_APPROVED.pdf); Rotax manual example 12/78 (6.5). Kept 6.5 pending the real figure; the true value is somewhere 5.6-6.5. Ask club100 racing@club100.co.uk or read the chain sprockets off Oli's kart.
+  - **Rev limit**: Rotax datasheets and the Motorsport UK yearbook give none. kart-sim.com lists Junior MAX at 14,800; kartpulse forum users see 14,200 (pre-Evo) and expect 14,800 (Evo). Set 14,800. Not reached at Silverstone (about 11,500 rpm flat out).
+  - Clutch: Motorsport UK Karting Yearbook 2026 D2.4 repeats "engage at 4000 rpm maximum" for the Junior MAX. Other class weight (Motorsport UK Rotax Junior Max, D2.7.2): 145 kg including driver, a general UK class rule, not Club100.
+
 Original research notes follow.
 
 

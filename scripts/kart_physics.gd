@@ -15,9 +15,9 @@ extends RefCounted
 const GRIP_SCALE := 1.5
 
 const UNCONFIRMED_VALUES := {
-	"mass": "140 kg is the CIK OK-Junior minimum (kart + driver), used as a stand-in. Club100 Junior minimum weight not found.",
-	"overall_ratio": "6.5 is 12/78 sprockets from a Rotax manual example. Club100 sprockets not found.",
-	"rev_limit": "14000 rpm is a guess. Junior Max limiter not found in the datasheets.",
+	"mass": "140 kg = Club100 Junior Lightweight driver class (70 kg driver incl. kit; Super-LW is 60 kg) + about 70 kg kart. Kart weight is the CIK minimum, not measured. Oli's class decides the real figure.",
+	"overall_ratio": "6.5 is 12/78 sprockets from a Rotax manual example. Club100 does not publish gearing (Rotax finals Junior MAX run 13/73-75, ratio 5.6-5.8). Ask the club or read it off the kart.",
+	"rev_limit": "14800 rpm from a sim site; the Rotax datasheets give no limiter figure.",
 	"clutch_rpm": "7000 rpm full lock-up is a guess. Only the 4000 rpm engagement is published.",
 	"torque_curve": "Only the 19 Nm / 17 kW peak at 8500 rpm is published; the shape is a guess.",
 	"rear_weight_share": "0.55 is typical, not measured.",
@@ -50,7 +50,7 @@ var wheel_radius := 0.14        # m
 var overall_ratio := 6.5        # engine rev per wheel rev; 12/78 sprockets (Rotax manual example, Club100 gearing unknown)
 var clutch_engage_rpm := 4000.0 # centrifugal clutch starts to grab here (Rotax regs: 4000 rpm maximum) (SOURCED)
 var clutch_rpm := 7000.0        # full lock-up: below this wheel rpm the clutch slips and the engine revs ahead of the wheels (ESTIMATE)
-var rev_limit := 14000.0
+var rev_limit := 14800.0        # Rotax Junior MAX max rpm per kart-sim.com; forums put Max Evo limiters at 14,200-14,800. Never reached on Silverstone GP (about 11,500 flat out)
 var drivetrain_eff := 0.95
 var power_scale := 0.48         # multiplies engine torque. 1.0 = Rotax datasheet. Refit 2026-12-05 against the acceleration envelope of the onboard speed trace (best acceleration per speed band, 0.5 within about 0.3 m/s2 from 14 to 24 m/s, 25 m/s top speed); the rest is lost in the guessed torque shape, drivetrain and chassis drag
 # (rpm, Nm) torque curve. Rotax datasheet, 125 Junior MAX Evo: 17 kW and 19 Nm at 8,500 rpm (those
