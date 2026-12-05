@@ -268,6 +268,7 @@ void fragment() {
 	// Mown stripes (two greens, 12 m wide, diagonal), then real grass detail on top.
 	float band = step(0.5, fract((wpos.x + wpos.z * 0.35) / 12.0));
 	vec3 c = mix(vec3(0.085, 0.190, 0.050), vec3(0.100, 0.215, 0.058), band);
+	c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 0.72) * vec3(0.92, 0.88, 0.80);   // real run-off is muted dark olive, not lawn green
 	// M1a: patchy, slightly dry English grass: large soft patches of yellow-olive and darker lush clumps
 	float pa = vnoise(p * 0.09 + vec2(5.0, 1.0)) * 0.6 + vnoise(p * 0.45) * 0.4;
 	c = mix(c, vec3(0.20, 0.205, 0.075), smoothstep(0.52, 0.78, pa) * 0.55);

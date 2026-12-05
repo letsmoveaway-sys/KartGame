@@ -25,7 +25,7 @@ static var values := {
 	"fullscreen": false,
 	"vsync": true,
 	"render_scale": 0,   # index into RENDER_SCALES
-	"telemetry": true,   # the developer text block at the top left
+	"telemetry": false,  # the developer text block at the top left (off by default: the player HUD shows speed and lap times)
 	"race_laps": 1,      # index into DriveSession.RACE_LAP_CHOICES: 0 free practice, 1 = 3 laps, 2 = 5, 3 = 8, 4 = 10
 	"ai_count": 5,       # AI opponents on the grid, 0..11
 	"ai_level": 1,       # 0 Rookie, 1 Club, 2 Fast, 3 Pro
@@ -43,6 +43,9 @@ static func load_file() -> void:
 			var v = cf.get_value("settings", k)
 			if typeof(v) == typeof(values[k]):
 				values[k] = v
+	# One-off: the developer text block used to be on by default; settings saved before the player HUD existed keep it on, so reset it once.
+	if not cf.has_section_key("settings", "hud_v2"):
+		values["telemetry"] = false
 
 
 static func save_file() -> void:
@@ -51,6 +54,7 @@ static func save_file() -> void:
 	var cf := ConfigFile.new()
 	for k in values:
 		cf.set_value("settings", k, values[k])
+	cf.set_value("settings", "hud_v2", true)
 	cf.save(PATH)
 
 

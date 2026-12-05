@@ -18,6 +18,7 @@ const TrackLook := preload("res://scripts/track_look.gd")
 const GameSettings := preload("res://scripts/game_settings.gd")   # saved player settings (menu)
 const GameMenu := preload("res://scripts/game_menu.gd")           # main menu and pause menu
 const TrackMap := preload("res://scripts/track_map.gd")           # HUD track map (draws every kart, ready for AI and ghost)   # surface textures, kerbs, run-off, HDRI sky, tree lines
+const DriverHud := preload("res://scripts/driver_hud.gd")           # speed, lap times and the first-seconds hint
 const WALL_OFFSET := DriveSession.WALL_OFFSET   # tyre wall distance from the track edge, m (collision uses the same)
 const WALL_HEIGHT := 0.7
 const GROUND_SIZE := 3000.0
@@ -239,8 +240,8 @@ void sky() {
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.2
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
-	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 0.96
+	env.adjustment_contrast = 1.07
 	var we := WorldEnvironment.new()
 	we.environment = env
 	env_ref = env
@@ -654,6 +655,8 @@ func _build_scenery() -> void:
 			continue
 		for ch in _add_chunked(tree_meshes[kind], list, [], null, 200.0, 900.0, true):
 			tree_chunks.append([ch[2], ch[0], kind >= 2, ch[1]])
+			if quality == 1:
+				(ch[2] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Buildings: a glass-fronted clubhouse facing the circuit, a blue hall and a low workshop.
 	var south := c.y + (hi.y - lo.y) * 0.5 + 75.0
 	var club := _place(ASSETS + "props/clubhouse.glb", Vector3(c.x, 0.0, south), PI)
@@ -1261,17 +1264,21 @@ func _apply_quality() -> void:
 	var low := quality == 1
 	if sun_ref:
 		sun_ref.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if low else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-		sun_ref.directional_shadow_max_distance = 70.0 if low else 110.0
-		RenderingServer.directional_shadow_atlas_set_size(2048 if low else 4096, true)
+		sun_ref.directional_shadow_max_distance = 60.0 if low else 90.0
+		RenderingServer.directional_shadow_atlas_set_size(2048 if low else 3072, true)
 	if env_ref:
 		env_ref.ssao_enabled = (style == 0) and not low
 		env_ref.glow_enabled = not low
-		env_ref.ssil_enabled = (style == 0) and not low   # screen-space indirect light: coloured bounce from grass and kerbs onto the kart
+		env_ref.ssil_enabled = false   # screen-space indirect light cost about 8 ms a frame on an integrated GPU for a barely visible bounce: off in both modes
 		env_ref.ssr_enabled = false
 	if msaa_default < 0:
 		msaa_default = int(get_viewport().msaa_3d)
-	get_viewport().msaa_3d = (Viewport.MSAA_DISABLED if low else msaa_default) as Viewport.MSAA
-	get_viewport().use_taa = not low   # temporal anti-aliasing smooths the fine tarmac and tyre-wall detail
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED   # MSAA cost about 3 ms a frame; TAA (full quality) already smooths the edges
+	for tc in tree_chunks:   # tree shadows are a big share of the shadow draw calls and barely show under overcast light
+		(tc[0] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if low else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	get_viewport().use_taa = false   # TAA cost 8-10 ms a frame on an integrated GPU; FXAA keeps the edges clean for a fraction of that
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, true, 0.5, 1, 50.0, 300.0)   # half-resolution, few samples: most of the contact shading for a fraction of the cost
 
 
 # ---------------------------------------------------------------- style (F6)
@@ -1314,8 +1321,8 @@ func _apply_style() -> void:
 			env_ref.glow_intensity = 0.35
 			env_ref.glow_bloom = 0.04
 			env_ref.glow_hdr_threshold = 1.2
-			env_ref.adjustment_saturation = 1.08
-			env_ref.adjustment_contrast = 1.04
+			env_ref.adjustment_saturation = 0.96
+			env_ref.adjustment_contrast = 1.07
 	if sun_ref:
 		sun_ref.light_color = Color(1.0, 0.93, 0.82) if arcade else Color(1.0, 0.95, 0.86)
 		sun_ref.light_energy = 1.35 if arcade else 0.55
@@ -1879,6 +1886,18 @@ func _update_camera(delta: float, snap := false) -> void:
 		cam.h_offset = 0.0
 		cam.v_offset = 0.0
 	var pov := cam_mode == 2
+	# Sense of speed: a constant fine engine and road buzz on the picture (stronger when the kart is fast and on the
+	# throttle, and strongest in the onboard views where the camera is bolted to the kart), as in the GoPro footage.
+	if CAM_EFFECTS:
+		var sp := clampf(kart.speed / 26.0, 0.0, 1.0)
+		var buzz_k := 0.0028 if cam_mode != 0 else 0.0011
+		var buzz := buzz_k * (0.25 + 0.75 * sp) * (0.55 + 0.45 * clampf(session.in_throttle, 0.0, 1.0)) * (1.0 if kart.speed > 0.8 else 0.5)
+		var t := Time.get_ticks_msec() * 0.001
+		cam.h_offset += buzz * (sin(t * 91.0) * 0.6 + sin(t * 57.3 + 1.7) * 0.4)
+		cam.v_offset += buzz * (sin(t * 83.0 + 0.6) * 0.6 + sin(t * 131.0) * 0.4)
+		if speed_vignette:
+			var vig := clampf((kart.speed - 6.0) / 22.0, 0.0, 1.0)
+			(speed_vignette.material as ShaderMaterial).set_shader_parameter("amount", vig * 0.30 if style == 0 else 0.0)
 	for n in hidden_in_pov:
 		n.visible = not pov
 	if cam_mode == 0:
@@ -1983,6 +2002,8 @@ var ai_vis: Node3D            # AIVisuals: the opponent karts
 var race_hud: Control         # RaceHud: standings
 var results_ui: Control       # ResultsScreen: chequered flag and results
 var _auto_finish := false     # the AI is rolling the player's kart round after the flag
+var driver_hud: Control      # DriverHud: speed, lap times, controls hint
+var speed_vignette: ColorRect # edge darkening that grows with speed
 var track_map: Control        # TrackMap; other code adds AI / ghost markers with track_map.set_marker(...)
 
 
@@ -1991,8 +2012,23 @@ func _build_game_ui() -> void:
 	var fresh_launch: bool = get_tree().current_scene == self and not GameSettings.launched
 	if fresh_launch:
 		_apply_saved_settings()
+	var svl := CanvasLayer.new()   # soft darkening at the edges that grows with speed (photoreal only): the world feels like it is rushing past
+	svl.layer = 1
+	speed_vignette = ColorRect.new()
+	speed_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	speed_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var svs := Shader.new()
+	svs.code = "shader_type canvas_item;\nuniform float amount = 0.0;\nvoid fragment() {\n\tvec2 uv = UV - 0.5;\n\tfloat v = smoothstep(0.28, 0.85, length(uv * vec2(1.0, 0.8)));\n\tCOLOR = vec4(0.02, 0.025, 0.035, v * amount);\n}\n"
+	var svm := ShaderMaterial.new()
+	svm.shader = svs
+	speed_vignette.material = svm
+	svl.add_child(speed_vignette)
+	add_child(svl)
 	var ml := CanvasLayer.new()
 	ml.layer = 3
+	driver_hud = DriverHud.new()
+	driver_hud.game = self
+	ml.add_child(driver_hud)
 	track_map = TrackMap.new()
 	track_map.game = self
 	track_map.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -2051,6 +2087,8 @@ func menu_apply_hud() -> void:
 	var in_menu: bool = menu != null and menu.visible
 	hud.visible = bool(GameSettings.values["telemetry"]) and not in_menu
 	track_map.visible = bool(GameSettings.values["map"]) and not in_menu
+	if driver_hud != null:
+		driver_hud.visible = not in_menu
 	race_hud.visible = session.field != null and not in_menu
 	if results_ui != null:
 		results_ui.modulate.a = 0.0 if in_menu else 1.0

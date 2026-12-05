@@ -65,3 +65,11 @@ Import with the skill in .claude/skills/import-kart-track:
 ## Known issues
 - The weave spins were fixed by the speed-scaled steering flick (steer_flick_speed_k=2).
 - Autopilot/line-drive laps currently struggle on the Silverstone GP track (not caused by M1a).
+
+## Review follow-up: items 2 to 5 (2026-12-05)
+A review of the whole game found: strong physics and AI, but slow on an integrated GPU, a debug-looking first screen, a look that is clean but toy-like, and little sense of speed. This pass:
+- [x] Frame rate (Opus-style profiling, done by Sonnet): measured on Dan's laptop (Ryzen 7 4700U, 1280x720, vsync off, 12-kart race): full quality 21 fps -> about 30 fps, light 33 (vsync-capped) -> about 44 fps. The cost was SSIL (about 8 ms, now off), TAA (8-10 ms, now FXAA), MSAA (about 3 ms, off), full-size SSAO (now half-resolution) and tree shadows (off in light). Probe: tools/fps_probe.gd (windowed, vsync off). Still open: cull or simplify far AI karts, a real auto-quality pick on first launch, a profile of the CPU side (a solo kart still tops out near 35 fps at full quality).
+- [x] First-run polish: new player HUD (scripts/driver_hud.gd: speed and rev bar, lap time, last, best, MARBLES/TOW/AI flags, controls hint for the first seconds); the developer text block is off by default (Settings > Telemetry text brings it back; old saved settings are reset once); Setup and Controls screens scroll instead of running off a 720p window.
+- [x] Realism (first cut, Sonnet): run-off grass muted to dark olive, grading less saturated and a little more contrast. Still open and bigger: kart paint, kerb ribbing, tree shapes, tarmac wear, buildings with detail (Opus for art direction, Sonnet for assets).
+- [x] Sense of speed (Sonnet): constant engine and road buzz on the camera (onboard stronger than chase), edge vignette that grows with speed (photoreal only). Numbers are guesses to feel out with Dan.
+- Tests: run_polish.bat (14 checks, tools/polish_test.gd); screenshots: tools/polish_shots.gd. All older suites still pass (physics 41, contact 79, input 57, sound 26, style 39, menu 28, AI 44, K1 29).

@@ -53,6 +53,7 @@ var pal := {}
 var orbit := 0.0
 var _first_focus: Control = null
 var _screens_built := false
+var scroll: ScrollContainer
 
 
 func _ready() -> void:
@@ -209,7 +210,14 @@ func _rebuild() -> void:
 	left.add_child(sp)
 	content = VBoxContainer.new()
 	content.add_theme_constant_override("separation", 6)
-	left.add_child(content)
+	# The list scrolls (and follows the focused row), so long screens such as Setup and Controls never run off a 720p window.
+	scroll = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_child(scroll)
+	scroll.add_child(content)
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.alignment = BoxContainer.ALIGNMENT_END
@@ -261,6 +269,8 @@ func _show_screen() -> void:
 		"settings": _screen_settings()
 	if _first_focus != null:
 		_first_focus.grab_focus.call_deferred()
+	if scroll != null and screen == "controls":
+		_scroll_to_top.call_deferred()   # the key list reads from the top, not from the Back button
 
 
 func _btn(text: String, cb: Callable, focus_first := false) -> Button:
@@ -566,3 +576,10 @@ func _on_main_menu() -> void:
 
 func _on_quit() -> void:
 	game.get_tree().quit()
+
+
+func _scroll_to_top() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if scroll != null and is_instance_valid(scroll):
+		scroll.scroll_vertical = 0
