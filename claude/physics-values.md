@@ -8,6 +8,8 @@
 - Still unconfirmed, flagged in `KartPhysics.UNCONFIRMED_VALUES`: Club100 Junior weight, sprockets (overall_ratio), rev limit, lock-up rpm, torque curve shape, rear weight share.
 - New (all ESTIMATES): solid axle with inner rear wheel lift (onset 1.0 g, full 1.3 g), axle scrub, tyre temperature (best 55 C) and wear, marbles off the racing line.
 
+- Update 2026-12-05 (later): all tyre grip multiplied by `KartPhysics.GRIP_SCALE = 1.5` (rear mu 2.7, balanced front 2.36), supported by the speed trace vs track curvature (about 1.7 g p95, 2.1 g peak). Stops are now pedal-limited at about 1.1 g (video 1.13 g). AI flying lap 75.2 s vs video 72.0 s.
+
 Original research notes follow.
 
 

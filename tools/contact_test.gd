@@ -364,8 +364,8 @@ func _test_braking() -> void:
 		_check("%s: 90 km/h full brake averages 0.85-1.15 g" % p, r["avg_g"] > 0.85 and r["avg_g"] < 1.15, "%.2f g" % r["avg_g"])
 	var b90 := _brake_stop(90.0)
 	var b60 := _brake_stop(60.0)
-	_check("stop distance from 90 km/h is 28-38 m", b90["dist"] > 28.0 and b90["dist"] < 38.0, "%.1f m" % b90["dist"])
-	_check("stop distance from 60 km/h is 14-18 m", b60["dist"] > 14.0 and b60["dist"] < 18.0, "%.1f m" % b60["dist"])
+	_check("stop distance from 90 km/h is 25-38 m (pedal-limited near 1.1 g, video 1.13 g)", b90["dist"] > 25.0 and b90["dist"] < 38.0, "%.1f m" % b90["dist"])
+	_check("stop distance from 60 km/h is 11-18 m", b60["dist"] > 11.0 and b60["dist"] < 18.0, "%.1f m" % b60["dist"])
 	_check("60 km/h stops in under half the 90 km/h distance + 5 m", b60["dist"] < b90["dist"] * 0.5 + 5.0)
 	# Brake, then turn in at hairpin entry speed.
 	for p in ["forgiving", "balanced", "lively"]:

@@ -10,6 +10,10 @@ extends RefCounted
 ## set by feel or against the Club100 onboard video. UNCONFIRMED_VALUES lists the ones that still need the real Club100 figure.
 ## Research notes: claude/physics-values.md.
 
+## Overall tyre grip multiplier. The Club100 onboard speed trace against the track's corner curvature (smoothed over 12 m)
+## implies 1.7 g at the 95th percentile and up to 2.1 g peak, so the first 1.5 g plan was too low. TUNED.
+const GRIP_SCALE := 1.5
+
 const UNCONFIRMED_VALUES := {
 	"mass": "140 kg is the CIK OK-Junior minimum (kart + driver), used as a stand-in. Club100 Junior minimum weight not found.",
 	"overall_ratio": "6.5 is 12/78 sprockets from a Rotax manual example. Club100 sprockets not found.",
@@ -107,22 +111,22 @@ func _init() -> void:
 func apply_preset(preset: String) -> void:
 	# Rear-only braking at about 1 g needs rear grip near 1.8 (a rear-only brake can only use the rear axle's load); the
 	# front tyres keep the same grip ratio to the rear as before (about 0.83-0.92). TUNED, no published KE1 figure.
-	rear_tyre.mu = 1.8
+	rear_tyre.mu = 1.8 * GRIP_SCALE
 	match preset:
 		"forgiving":
 			cg_height = 0.09
 			front_tyre.B = 9.0
-			front_tyre.mu = 1.5
+			front_tyre.mu = 1.5 * GRIP_SCALE
 			steer_rate_speed_k = 6.0
 		"balanced":
 			cg_height = 0.13
 			front_tyre.B = 10.5
-			front_tyre.mu = 1.57
+			front_tyre.mu = 1.57 * GRIP_SCALE
 			steer_rate_speed_k = 8.0
 		"lively":
-			cg_height = 0.13
-			front_tyre.B = 12.0
-			front_tyre.mu = 1.65
+			cg_height = 0.12
+			front_tyre.B = 11.0
+			front_tyre.mu = 1.6 * GRIP_SCALE
 			steer_rate_speed_k = 12.0
 		_:
 			return

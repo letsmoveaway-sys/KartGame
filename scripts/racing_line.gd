@@ -208,6 +208,8 @@ func build_plan(kart: KartPhysics, pace := 1.0) -> void:
 	var mu_ratio := kart.front_tyre.mu / MU_REF
 	lat_g = LAT_G * mu_ratio * pace
 	brake_g = BRAKE_G * mu_ratio * clampf(kart.brake_force_max / 1450.0, 0.3, 1.5) * pace
+	# The pedal force caps braking whatever the grip: the plan must not promise more than the kart can brake (plus drag).
+	brake_g = minf(brake_g, (kart.brake_force_max / (kart.mass * 9.81) + 0.06) * pace)
 	var a_lat := lat_g * 9.81
 	var a_br := brake_g * 9.81
 	var n := pts.size()
