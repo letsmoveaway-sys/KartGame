@@ -29,6 +29,11 @@ Reference frames: reference/m1a/ (laptop only, git-ignored). Game shots: run_sho
 - [ ] Tune with Oli driving: lift onset, marble amount, how fast tyres wear (Dan and Oli)
 - [ ] Marbles that build up lap by lap and sweep clean on the racing line, instead of a fixed setting (Opus)
 
+## Lap time vs the onboard video (checked 2026-12-05, Sonnet)
+AI balanced lap 84.4 s against the video 72.0 s (+12 s). Not an AI or kart-power problem (top speed 95 vs 93 km/h). The speed plan on the racing line needs this much cornering grip to hit 72 s: 1.5 g gives 84 s (today), 1.8 g 79 s, 2.1 g 75 s, 2.4 g 72 s. Using the video speed and the line's own curvature, several corners (around 100, 250, 500, 750, 1000, 1150 m) would need 3 to 4.5 g, which no kart can do, so the OSM-traced corner radii are tighter than the real ones. Fixing grip alone would make the kart unrealistically glued.
+- [ ] Fix the track geometry (D2): re-fit corner radii using the video speeds, or better, Oli's GPS logger laps (Opus)
+- [ ] Then re-check the lap against the video and re-tune the AI pace levels (Sonnet)
+
 ## Game
 - [x] Main menu on launch, pause menu (Esc / P), saved settings; HUD track map with markers ready for AI and ghost (Sonnet). Test: run_menu.bat; screenshots: run_menu_shots.bat. Menu look follows photoreal/arcade. Adding a path to DriveSession.TRACK_PATHS makes a new track appear in the menu automatically.
 - [ ] Menu follow-ups: remap controls, lap/race-mode options, track pick shows best lap (Sonnet)
