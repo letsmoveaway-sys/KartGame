@@ -12,6 +12,7 @@ extends RefCounted
 
 const DS := 2.0                 # m between line points
 const DEFAULT_MARGIN := 1.0     # m from the tarmac edge to the kart centre (wheels at 0.55 m: 0.45 m spare)
+const OFFSET_REG := 0.01         # small pull towards the centreline in the fallback solve; same as MU in tools/racing_line.py
 # Speed plan limits as fractions of g, for the balanced preset (front mu 1.05). Measured in the Python mirror:
 # the kart corners at 1.03 g flat out (front-limited) and brakes at about 1.0 g in a straight line, but braking while
 # turning is weaker (brake assist and lateral priority give the corner the grip first), so the plan brakes at 0.85 g
@@ -57,6 +58,8 @@ static func _signature(track: TrackData) -> float:
 	for i in track.points.size():
 		var p := track.points[i]
 		sg += float(p.x) * (1.0 + float(i % 7) * 0.01) + float(p.y) * (1.0 + float(i % 5) * 0.013)
+	for i in track.half_widths.size():
+		sg += float(track.half_widths[i]) * 2.0 * (1.0 + float(i % 11) * 0.01)
 	return sg + track.width * 1000.0
 
 
@@ -84,7 +87,6 @@ func _load_file(path: String, track: TrackData) -> bool:
 ## Fallback solver: minimum summed squared second difference of the path, offsets bounded to the track, by projected
 ## SOR from coarse (8 m) to fine (2 m) spacing. Curvature from the resulting points by a smoothed three-point rule.
 func _solve(track: TrackData, margin: float) -> void:
-	var half := maxf(track.width * 0.5 - margin, 0.0)
 	var a := PackedFloat32Array()
 	var prev_n := 0
 	var cpts := PackedVector2Array()
@@ -104,6 +106,10 @@ func _solve(track: TrackData, margin: float) -> void:
 				b[i] = lerpf(a[i0 % prev_n], a[(i0 + 1) % prev_n], u - floor(u))
 			a = b
 		prev_n = n
+		var hl := PackedFloat32Array()   # allowed offset at each point: the local half width minus the margin
+		hl.resize(n)
+		for i in n:
+			hl[i] = maxf(track.half_at_s(float(i) * track.length / float(n)) - margin, 0.0)
 		nrm = _normals(cpts)
 		var g := PackedFloat32Array()
 		g.resize(n)
@@ -133,7 +139,7 @@ func _solve(track: TrackData, margin: float) -> void:
 				# Hessian row of the second-difference energy: stencil 1, -4, 6, -4, 1 weighted by n_i . n_j
 				var sum := g[i] - m2[i] * a[(i - 2 + n) % n] + 4.0 * m1[i] * a[(i - 1 + n) % n] \
 					+ 4.0 * p1[i] * a[(i + 1) % n] - p2[i] * a[(i + 2) % n]
-				a[i] = clampf((1.0 - omega) * a[i] + omega * sum / 6.0, -half, half)
+				a[i] = clampf((1.0 - omega) * a[i] + omega * sum / (6.0 + OFFSET_REG), -hl[i], hl[i])
 	var n2 := cpts.size()
 	pts.resize(n2)
 	for i in n2:

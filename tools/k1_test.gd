@@ -56,11 +56,11 @@ func _line_checks() -> void:
 	var l := RacingLine.new()
 	var ok := l.setup(track, "res://data/tracks/kart_silverstone_gp.json")
 	_check("line loads from data/lines/kart_silverstone_gp.line.json", ok and l.source == "file", l.source)
-	var worst := 0.0
+	var worst := -99.0   # how far the line's centre is past its limit (the local half width minus the margin); <= 0 = inside
 	for p in l.pts:
-		worst = maxf(worst, absf(float(track.query(p)["lateral"])))
-	var lim := track.width * 0.5 - RacingLine.DEFAULT_MARGIN
-	_check("line stays inside the track (centre at most %.1f m from the centreline)" % lim, worst <= lim + 0.05, "worst %.2f m" % worst)
+		var q := track.query(p)
+		worst = maxf(worst, absf(float(q["lateral"])) - (track.half_from_query(q) - RacingLine.DEFAULT_MARGIN))
+	_check("line stays inside the track (centre at least %.1f m from the local edge)" % RacingLine.DEFAULT_MARGIN, worst <= 0.05, "worst %.2f m past the limit" % worst)
 	var kmax := 0.0
 	for c in l.k:
 		kmax = maxf(kmax, absf(c))
@@ -84,11 +84,12 @@ func _line_checks() -> void:
 	f.setup(track, "res://data/no_such_dir/x/kart_silverstone_gp.json")
 	var ms := Time.get_ticks_msec() - t0
 	f.build_plan(kart)
-	var fworst := 0.0
+	var fworst := -99.0
 	for p in f.pts:
-		fworst = maxf(fworst, absf(float(track.query(p)["lateral"])))
+		var fq := track.query(p)
+		fworst = maxf(fworst, absf(float(fq["lateral"])) - (track.half_from_query(fq) - RacingLine.DEFAULT_MARGIN))
 	print("   fallback solver: %.0f m, plan %.1f s, %d ms" % [f.length, f.plan_time, ms])
-	_check("fallback line stays inside the track", fworst <= lim + 0.1, "worst %.2f m" % fworst)
+	_check("fallback line stays inside the track", fworst <= 0.1, "worst %.2f m past the limit" % fworst)
 	_check("fallback plan within 3% of the exact line's plan", absf(f.plan_time - l.plan_time) / l.plan_time < 0.03, "%.1f vs %.1f s" % [f.plan_time, l.plan_time])
 
 

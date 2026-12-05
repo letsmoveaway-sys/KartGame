@@ -1,6 +1,6 @@
 extends SceneTree
 ## B7 elevation test, on the real GDScript (TrackData, KartPhysics, DriveSession). No LiDAR needed: the hill is synthetic,
-## so this checks the machinery. It also reports the opt-in LiDAR profile if the data file is present.
+## so this checks the machinery. It also checks the elevation side file that Silverstone GP loads.
 ## Run via run_elev.bat -> elev_results.txt. The last line says ALL PASS or how many checks failed.
 ##
 ## Checks:
@@ -9,7 +9,7 @@ extends SceneTree
 ##     ground eases to 0 far from the track.
 ##  3. Physics on the hill: a kart left on the slope rolls DOWNHILL (backwards when it faces uphill), the brake holds it,
 ##     and under full throttle it covers more ground downhill than uphill.
-##  4. The LiDAR side file (opt-in): range, steepest gradient, and that it is off by default.
+##  4. The elevation side file: it is on for Silverstone GP only, with a sane range and steepest gradient.
 
 const DT := 1.0 / 120.0
 const SILVERSTONE := "res://data/tracks/kart_silverstone_gp.json"
@@ -116,9 +116,12 @@ func _initialize() -> void:
 		kp.step(DT)
 	check("KartPhysics alone: gradient pulls a free kart downhill", kp.position.x < held_before.x - 0.05, "x = %.3f m" % kp.position.x)
 
-	# ---- 4. LiDAR side file (opt-in) ----
-	print("-- 4. LiDAR side file (data/tracks/kart_silverstone_gp.lidar2022.json)")
-	check("LIDAR_ELEVATION is off by default", not DriveSession.LIDAR_ELEVATION)
+	# ---- 4. Elevation side file (on for Silverstone GP) ----
+	print("-- 4. elevation side file (%s)" % DriveSession.LIDAR_PATH)
+	check("LIDAR_ELEVATION is on", DriveSession.LIDAR_ELEVATION)
+	var gs := DriveSession.new()
+	check("load_track(0) gives Silverstone GP its elevation", gs.load_track(0) and gs.has_elev)
+	check("load_track(1) leaves the test circuit flat", gs.load_track(1) and not gs.has_elev)
 	var lt := _load()
 	if lt.apply_elevation_file(DriveSession.LIDAR_PATH):
 		var mn := INF
