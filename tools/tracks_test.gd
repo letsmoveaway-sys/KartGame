@@ -10,6 +10,8 @@ const REAL_LENGTH := {
 	"kart_warden_law": 1200.0,
 	"kart_whilton_mill": 1049.0,   # onboard lap time x speed says 1020-1050 m; the published 1190-1200 m is nominal
 	"kart_pfi": 1382.0,
+	"kart_three_sisters_junior": 685.0,
+	"kart_three_sisters_club": 1069.0,
 }
 var fails := 0
 

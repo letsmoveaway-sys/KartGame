@@ -83,6 +83,31 @@ def smooth_loop(pts, factor=1.0):
     return list(zip(x.tolist(), y.tolist()))
 
 
+def layout_points(spec_path, nodes, ways):
+    """Ordered lat/lon list from a layout spec JSON: {"ways_in_order": [{"way": id, "node_index_slice": [a, b]} or
+    {"link": name, "points_lonlat": [[lon, lat], ...]}]}. Used where one venue has several layouts built from slices of
+    OSM ways plus short hand-built links (Three Sisters). Ways are taken in OSM direction (as listed); pass "reverse": true on an item to flip it."""
+    spec = json.load(open(spec_path))
+    out = []
+    for item in spec["ways_in_order"]:
+        if "link" in item:
+            piece = [(la, lo) for lo, la in item["points_lonlat"]]
+        else:
+            ids = ways[item["way"]][0]
+            sl = item.get("node_index_slice")
+            ids = ids[sl[0]:sl[1]] if sl else ids
+            piece = [nodes[n] for n in ids]
+            if item.get("reverse"):
+                piece = piece[::-1]
+                piece = piece[::-1]
+        for pt in piece:
+            if not out or math.dist(to_xy(*out[-1], out[0]), to_xy(*pt, out[0])) > 0.3:
+                out.append(pt)
+    if math.dist(to_xy(*out[-1], out[0]), to_xy(*out[0], out[0])) < 0.3:
+        out.pop()
+    return out
+
+
 def to_xy(lat, lon, o):
     x = math.radians(lon - o[1]) * R * math.cos(math.radians(o[0]))
     y = -math.radians(lat - o[0]) * R
@@ -135,6 +160,8 @@ def main():
     ap.add_argument("--name", required=True, help="SHORT menu name; the menu shows the text before ' ('")
     ap.add_argument("--about", default="", help="longer notes (address, what is guessed)")
     ap.add_argument("--ways", default="")
+    ap.add_argument("--layout", default="", help="layout spec JSON (ways_in_order with node slices and links) instead of --ways")
+    ap.add_argument("--start-lonlat", default="", help="LON,LAT: put point 0 at the nearest resampled point")
     ap.add_argument("--tag", default="sport=karting")
     ap.add_argument("--origin", default="")
     ap.add_argument("--spacing", type=float, default=4.0)
@@ -148,11 +175,15 @@ def main():
     ap.add_argument("--elevation-file", default="")
     a = ap.parse_args()
     nodes, ways = load(a.osm)
-    ids = pick(ways, [int(x) for x in a.ways.split(",") if x], a.tag)
-    if not ids:
-        raise SystemExit("no ways picked")
-    chain = join(ids, ways)
-    ll = [nodes[n] for n in chain]
+    if a.layout:
+        ids = []
+        ll = layout_points(a.layout, nodes, ways)
+    else:
+        ids = pick(ways, [int(x) for x in a.ways.split(",") if x], a.tag)
+        if not ids:
+            raise SystemExit("no ways picked")
+        chain = join(ids, ways)
+        ll = [nodes[n] for n in chain]
     o = tuple(float(x) for x in a.origin.split(",")) if a.origin else (
         sum(p[0] for p in ll) / len(ll), sum(p[1] for p in ll) / len(ll))
     xy = [to_xy(la, lo, o) for la, lo in ll]
@@ -161,7 +192,11 @@ def main():
     if a.smooth:
         xy = smooth_loop(xy)
     pts, total = resample(xy, a.spacing)
-    if a.start == "auto":
+    if a.start_lonlat:
+        slo, sla = [float(v) for v in a.start_lonlat.split(",")]
+        sxy = to_xy(sla, slo, o)
+        a.start_index = min(range(len(pts)), key=lambda i: math.dist(pts[i], sxy))
+    elif a.start == "auto":
         a.start_index = auto_start(pts, a.spacing)
     pts = pts[a.start_index:] + pts[:a.start_index]
     area = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))

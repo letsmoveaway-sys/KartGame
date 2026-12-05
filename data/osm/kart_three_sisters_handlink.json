@@ -74,22 +74,13 @@
    "name": "Long Circuit"
   },
   {
-   "link": "LINK2",
-   "points_lonlat": [
-    [
-     -2.6322338,
-     53.506466
-    ],
-    [
-     -2.6323817,
-     53.5066151
-    ]
-   ],
-   "note": "from the last node of 893420096 to the first node of 893420097; 19 m chord (KartSim line has no extra shape there)"
-  },
-  {
    "way": 893420097,
-   "name": "Full Circuit"
+   "name": "Full Circuit",
+   "node_index_slice": [
+    1,
+    5
+   ],
+   "note": "starts at node index 1, which is the last node of 893420096 (shared); node 0 is the Full-circuit approach and is not on the Club loop. Corrected by Claude: the earlier LINK2 doubled back along this way."
   },
   {
    "way": 893420095,
@@ -104,6 +95,8 @@
  "other_layouts": {
   "Cadet Loop 375 m / 2 corners": "closed OSM cycle 893420087 + 893420088 + 893420095 + 893420097 = 361 m",
   "Full 1473 m": "13-way closed loop 1447 m, see claude/tracks/kart_three_sisters_research.md",
-  "Junior Circuit 685 m / 7 corners": "built, see data/osm/kart_three_sisters_junior.json (675 m, closes on shared OSM nodes)", "Perimeter 1115 m, Valley 1130 m / 15 corners": "not built"
- }
+  "Junior Circuit 685 m / 7 corners": "built, see data/osm/kart_three_sisters_junior.json (675 m, closes on shared OSM nodes)",
+  "Perimeter 1115 m, Valley 1130 m / 15 corners": "not built"
+ },
+ "links_note": "LINK2 removed: 893420096 and 893420097 share a node, so only LINK1 (25 m) is a hand-built link."
 }

@@ -31,6 +31,8 @@ const TRACK_PATHS := [
 	"res://data/tracks/kart_pfi.json",
 	"res://data/tracks/kart_rowrah.json",
 	"res://data/tracks/kart_glan_y_gors.json",
+	"res://data/tracks/kart_three_sisters_junior.json",
+	"res://data/tracks/kart_three_sisters_club.json",
 ]
 const PRESETS := ["forgiving", "balanced", "lively"]
 # ---- AI driving (K1). F8 hands the kart to the AI, which follows the racing line at its speed plan. ----

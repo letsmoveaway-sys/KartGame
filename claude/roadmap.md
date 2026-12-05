@@ -58,6 +58,7 @@ AI balanced flying lap: 84.4 s -> 75.2 s against the video's 72.0 s (+3.2 s). Li
 - [ ] GPS ghost and coaching
 - [ ] Season mode (Dan, 2026-12-05, after all tracks are done, do not start before): follow the Club 100 North 2027 calendar; each race weekend runs practice, qualifying, pre-final and final, with Club 100 points and standings across rounds (needs the calendar dates/venues, Club 100 points scheme, grid from qualifying, results screen per session; Oli is Junior). Opus for design, Sonnet to build
 - [ ] Optional arcade look and VR
+- [ ] Installable Windows app (Dan, 2026-12-05, once the game is in good working order, do not start yet): Godot Windows export plus an installer with a desktop shortcut and uninstaller; save games in the user folder (season progress, settings, best laps, ghost laps; settings already use user://settings.cfg); version number and update path; code signing question for later. Sonnet builds, Opus decides the save format
 
 ## Tracks
 Import with the skill in .claude/skills/import-kart-track:
