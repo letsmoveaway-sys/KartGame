@@ -95,6 +95,28 @@ def resample(pts, spacing):
     return out, total
 
 
+def auto_start(pts, spacing):
+    """Index 40 m before the middle of the longest run of near-straight track."""
+    n = len(pts)
+    ang = []
+    for i in range(n):
+        a, b, c = pts[i - 1], pts[i], pts[(i + 1) % n]
+        h1 = math.atan2(b[1] - a[1], b[0] - a[0]); h2 = math.atan2(c[1] - b[1], c[0] - b[0])
+        ang.append(abs((h2 - h1 + math.pi) % (2 * math.pi) - math.pi))
+    straight = [x < math.radians(3) for x in ang]
+    best, bi, run, st = 0, 0, 0, 0
+    for k in range(2 * n):
+        i = k % n
+        if straight[i]:
+            if run == 0: st = k
+            run += 1
+            if run > best and run <= n: best, bi = run, st
+        else:
+            run = 0
+    mid = (bi + best // 2) % n
+    return (mid - int(40 / spacing)) % n
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("osm"); ap.add_argument("out")
@@ -105,6 +127,7 @@ def main():
     ap.add_argument("--spacing", type=float, default=4.0)
     ap.add_argument("--reverse", action="store_true")
     ap.add_argument("--start-index", type=int, default=0)
+    ap.add_argument("--start", default="", help='"auto" = start 40 m before the middle of the longest straight (a GUESS: replace with the real line)')
     ap.add_argument("--width", type=float, default=8.0)
     ap.add_argument("--wall", default="tyres")
     ap.add_argument("--outer-surface", default="grass")
@@ -122,7 +145,12 @@ def main():
     if a.reverse:
         xy = xy[::-1]
     pts, total = resample(xy, a.spacing)
+    if a.start == "auto":
+        a.start_index = auto_start(pts, a.spacing)
     pts = pts[a.start_index:] + pts[:a.start_index]
+    area = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))
+    # x east, y = -north: positive shoelace sum here is clockwise on the map
+    print("direction of travel: %s on the map" % ("clockwise" if area > 0 else "anticlockwise"))
     name = "%s (OSM trace, (c) OpenStreetMap contributors, ODbL; origin %.5f, %.5f)" % (a.name, o[0], o[1])
     d = {"name": name, "width_m": a.width, "outer_surface": a.outer_surface}
     if a.wall != "tyres":
