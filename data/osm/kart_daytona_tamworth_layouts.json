@@ -1,0 +1,23 @@
+{
+ "description": "Daytona Tamworth (Robey's Lane, B78 1AR) outdoor layouts as ordered OSM node slices of data/osm/kart_daytona_tamworth.osm. All ways are oneway=yes karting raceways; slices are python-style [start:end) over each way's node list.",
+ "ways": {"A_indy_loop": 135337248, "B_club_loop": 341617188, "link_192": 341617192, "link_189": 341617189},
+ "GP_circuit": {
+  "published": "1000 m / 14 corners (KartDirectory)", "length_m_computed": 970, "kd_map_drawn_length_m": 975,
+  "order": [
+   {"way": 135337248, "nodes": [14, 72], "note": "node 71 == node 0 (closed way); S/F tick is 9 m before node 71"},
+   {"way": 135337248, "nodes": [1, 9]},
+   {"way": 341617192, "nodes": [1, 12], "note": "from A node 8 to B node 7"},
+   {"way": 341617188, "nodes": [8, 72], "note": "node 71 == node 0"},
+   {"way": 341617189, "nodes": [1, 9], "note": "from B node 0 to A node 14, closes the loop"}
+  ],
+  "start_finish": {"way": 135337248, "along_m": 447, "of_m": 456, "lon_lat": [-1.6400848, 52.6220899], "confidence": "medium-high (KD tick, fit 0.6 m; aerial shows white line/grid)"},
+  "direction": "OSM order, clockwise overall (net -360 deg), high confidence: Club-style onboard DMAX hot lap corner order matches (R90, straight, R41, R95, R169, L202, R194, ...)",
+  "corners_from_SF_m": "R90 0-54, R41 118-164, R95 176-252, R169 286-378, L202 380-494, R194 494-580, L146 582-674, R62 674-716, R177 716-786, L176 786-854, L85 854-908, R176 908-956"
+ },
+ "Club_circuit": {"published": "525 m / 5 corners", "way": 341617188, "nodes": "all (closed)", "length_m_computed": 500,
+  "start_finish": {"way": 341617188, "along_m": 80, "lon_lat": [-1.6422998, 52.6228010]}},
+ "Indy_circuit": {"published": "500 m / 7 corners", "way": 135337248, "nodes": "all (closed)", "length_m_computed": 456,
+  "start_finish": {"way": 135337248, "along_m": 447, "lon_lat": [-1.6400850, 52.6220900]}},
+ "Extended_club_circuit": {"published": "560 m / 9 corners", "kd_map_drawn_length_m": 573, "status": "not built: KD line uses B nodes 7..71, link 189 (0..7), link 192 (1..11) and A nodes 9..13 (the bypass inside the Indy loop); exact order to be worked out only if wanted"},
+ "other_ways": "1293447925 (84 m, A nodes 58-69 side branch) is the pit lane / pit link, not on any layout"
+}

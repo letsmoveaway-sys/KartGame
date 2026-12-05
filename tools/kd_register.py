@@ -81,3 +81,10 @@ for i in ids:
 for tk in ticks: ax.plot(*tk, "g*", ms=14)
 ax.set_aspect("equal"); ax.axis("off"); plt.savefig(a.out, dpi=60, bbox_inches="tight")
 if a.json: json.dump({"residual_m": round(res, 2), "ways_on": [i for i in ids if cls[i] == "ON"], "sf_ticks": res_t}, open(a.json, "w"), indent=1)
+if os.environ.get("KD_NODE_REPORT"):
+    for i in ids:
+        ns = Wy[i]["nodes"]; X = tf(np.array([xy(n) for n in ns])); db = tb.query(X)[0] * mpp; on = db < 3.5
+        runs = []; s = 0
+        for k in range(1, len(ns) + 1):
+            if k == len(ns) or on[k] != on[s]: runs.append((s, k - 1, bool(on[s]))); s = k
+        print(i, "node runs (start,end,ON):", runs, "of", len(ns), "nodes")
