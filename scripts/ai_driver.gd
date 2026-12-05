@@ -17,6 +17,11 @@ var e := 0.0                 # signed distance from the line (+ = right), m
 var line_s := 0.0            # distance along the line, m
 var target_speed := 0.0
 
+# Racecraft hooks (AI opponents, see ai_kart.gd). The defaults leave the K1 behaviour exactly as it was.
+var lat_offset := 0.0        # m the target line is moved to the right of the racing line (negative = left)
+var speed_scale := 1.0       # fraction of the planned speed this driver carries (skill, mistakes)
+var speed_cap := 1000.0      # m/s ceiling, set when stuck behind a slower kart
+
 # Gains (tuned in the mirror on Kart Silverstone GP, balanced preset)
 var k_e := 0.9               # cross-track (Stanley): atan(k_e * e / v)
 var k_psi := 1.0             # course error
@@ -51,6 +56,7 @@ func update(_dt: float) -> void:
 	var i := int(q["i"])
 	var t := float(q["t"])
 	e = float(q["e"])
+	var e_t := e - lat_offset   # distance from the line this driver is aiming for
 	line_s = line.s_at(i, t)
 	var vel := kart.velocity
 	var spd := vel.length()
@@ -60,7 +66,7 @@ func update(_dt: float) -> void:
 	var kap := float(line.sample(line.k, i, t, v * preview_t)[0])
 	var course := vel.angle() if spd > 1.0 else kart.heading
 	var psi := angle_difference(course, line.hd[i])
-	var delta := atan(kart.wheelbase * kap) + k_psi * psi + atan2(-k_e * e, v)
+	var delta := atan(kart.wheelbase * kap) + k_psi * psi + atan2(-k_e * e_t, v)
 	# Front slip the tyre needs for this cornering load (inverse of the Pacejka-style curve in TyreModel).
 	var need := clampf(v * v * kap / (kart.front_tyre.mu * 9.81), -0.999, 0.999)
 	if need != 0.0:
@@ -71,9 +77,10 @@ func update(_dt: float) -> void:
 
 	# Speed
 	var r0: Array = line.sample(line.v, i, t, v * speed_preview_t)
-	var vt := float(r0[0])
+	var sc := speed_scale * (1.0 - 0.02 * minf(absf(lat_offset), 2.5))   # a line away from the best one is a little slower
+	var vt := minf(float(r0[0]) * sc, speed_cap)
 	var j0 := int(r0[1])
-	var v_next := float(line.sample(line.v, i, t, v * speed_preview_t + 2.0)[0])
+	var v_next := minf(float(line.sample(line.v, i, t, v * speed_preview_t + 2.0)[0]) * sc, speed_cap)
 	target_speed = vt
 	var a_cmd := (v_next * v_next - vt * vt) / 4.0 + k_v * (vt - spd)
 	var a_br := brake_ref_g * 9.81
@@ -84,7 +91,7 @@ func update(_dt: float) -> void:
 		jj = (jj + 1) % n
 		var d := fposmod(line.s[jj] - line_s, line.length)
 		if d > 1.0:
-			need_dec = maxf(need_dec, (spd * spd - line.v[jj] * line.v[jj]) / (2.0 * d))
+			need_dec = maxf(need_dec, (spd * spd - minf(line.v[jj] * sc, speed_cap) * minf(line.v[jj] * sc, speed_cap)) / (2.0 * d))
 	if need_dec > brake_trigger * a_br:
 		a_cmd = minf(a_cmd, -need_dec * brake_gain)
 	var amax := line.accel_at(spd)

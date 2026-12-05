@@ -177,6 +177,16 @@ var ai_line = null               # RacingLine for the current track (built on fi
 var ai = null                    # AIDriver
 var ai_pace := 1.0               # scales the AI's cornering and braking limits (1.0 = the tuned limit)
 
+# ---- AI opponents (K2). field is the AIField (null = no opponents); the player starts in a grid slot and everyone is
+# held there until the lights go out (main3d calls release_grid()). ----
+const AIField := preload("res://scripts/ai_field.gd")
+var field = null
+var field_cfg := {"count": 0, "level": 1, "start": 2}   # opponents 0..11, difficulty 0..3, start Front/Middle/Back
+var grid_hold := false           # true on the grid before the lights go out
+var grid_clock := 0.0
+var grid_start := false          # the player is still behind the line on the grid
+var arcade_handling := false     # the arcade style's handling is on (the opponents copy it)
+
 
 func load_track(index: int) -> bool:
 	var t := TrackData.new()
@@ -192,6 +202,7 @@ func load_track(index: int) -> bool:
 	laps = 0
 	last_lap = -1.0
 	best_lap = -1.0
+	_make_field()
 	reset()
 	return true
 
@@ -200,18 +211,51 @@ func next_track() -> bool:
 	return load_track((track_index + 1) % TRACK_PATHS.size())
 
 
+## Builds (or removes) the opponents from field_cfg for the current track. Call reset() after.
+func _make_field() -> void:
+	field = null
+	grid_hold = false
+	if int(field_cfg["count"]) <= 0 or arena or track == null:
+		return
+	var f = AIField.new()
+	if f.setup(self, int(field_cfg["count"]), int(field_cfg["level"]), int(field_cfg["start"])):
+		field = f
+
+
+## Changes the opponents (count 0..11, level 0..3 Rookie..Pro, start 0..2 Front/Middle/Back) and puts everyone on the grid.
+func set_field(count: int, level: int, start: int) -> void:
+	field_cfg = {"count": count, "level": level, "start": start}
+	_make_field()
+	reset()
+
+
+func release_grid() -> void:
+	grid_hold = false
+	if field != null:
+		field.release()
+
+
 func reset() -> void:
 	var sp := track.start_pose()
 	if arena:
 		kart.reset(Vector2.ZERO, 0.0)
+	elif field != null:
+		field.place_all()
+		var g: Dictionary = field.player_start()
+		kart.reset(g["pos"], g["heading"])
+		grid_hold = true
+		grid_clock = 0.0
+		grid_start = true
 	else:
 		kart.reset(sp["position"], sp["heading"])
+		grid_hold = false
+		grid_start = false
 	accel_armed = true
 	accel_clock = -1.0
 	t60 = -1.0
 	t100 = -1.0
 	lap_time = 0.0
-	prev_s = 0.0
+	prev_s = 0.0 if field == null or arena else fposmod(field.player_start()["s"], track.length)
 	wall_hits = 0
 	impact_flash = 0.0
 	reset_surface_state()
@@ -359,6 +403,22 @@ func compute_input(raw: Dictionary, speed: float) -> Dictionary:
 
 ## Views call this once per physics tick instead of step(): reads keyboard and pad, shapes the input, steps.
 func step_input(delta: float) -> void:
+	if field != null and not arena:
+		if grid_hold:
+			grid_clock += delta
+			if grid_clock > 10.0:
+				release_grid()   # nobody is running the start lights (tests, or a scene without them)
+			var q := track.query(kart.position)
+			track_s = q["s"]
+			track_lateral = q["lateral"]
+		else:
+			_step_player_input(delta)
+		field.step(delta)
+	else:
+		_step_player_input(delta)
+
+
+func _step_player_input(delta: float) -> void:
 	var raw := raw_override
 	if raw.is_empty():
 		raw = read_raw()
@@ -406,7 +466,10 @@ func step(delta: float, steer: float, throttle: float, brake: float) -> void:
 	impact_flash = maxf(0.0, impact_flash - delta)
 	# Lap timing: forward crossing of the start line (s wraps from near L to near 0).
 	lap_time += delta
-	if prev_s > track.length * 0.75 and track_s < track.length * 0.25:
+	if prev_s > track.length * 0.75 and track_s < track.length * 0.25 and grid_start:
+		grid_start = false   # crossing the line for the first time from the grid is not a lap
+		lap_time = 0.0
+	elif prev_s > track.length * 0.75 and track_s < track.length * 0.25:
 		last_lap = lap_time
 		if best_lap < 0.0 or lap_time < best_lap:
 			best_lap = lap_time

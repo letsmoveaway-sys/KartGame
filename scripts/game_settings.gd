@@ -26,6 +26,9 @@ static var values := {
 	"vsync": true,
 	"render_scale": 0,   # index into RENDER_SCALES
 	"telemetry": true,   # the developer text block at the top left
+	"ai_count": 5,       # AI opponents on the grid, 0..11
+	"ai_level": 1,       # 0 Rookie, 1 Club, 2 Fast, 3 Pro
+	"ai_start": 2,       # where you start: 0 front, 1 middle, 2 back
 	"map": true,         # the track map in the HUD
 }
 

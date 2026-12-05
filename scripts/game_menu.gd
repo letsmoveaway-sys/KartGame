@@ -314,6 +314,10 @@ func _screen_setup() -> void:
 	for t in tracks:
 		names.append(t["name"])
 	_selector("Track", names, game.session.track_index, "track")
+	var cfg: Dictionary = game.session.field_cfg
+	_selector("Opponents", ["None", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"], int(cfg["count"]), "ai_count")
+	_selector("AI pace", ["Rookie", "Club", "Fast", "Pro"], int(cfg["level"]), "ai_level")
+	_selector("Start", ["Front", "Middle", "Back"], int(cfg["start"]), "ai_start")
 	_selector("Handling", ["Forgiving", "Balanced", "Lively"], game.session.PRESETS.find(game.kart.preset_name), "handling")
 	_selector("Look", ["Photoreal", "Arcade"], game.style, "look")
 	_selector("Camera", ["Chase", "Behind head", "Driver view", "Nose"], game.cam_mode, "camera")
@@ -330,6 +334,14 @@ func _apply(key: String, i: int) -> void:
 		"track":
 			game.menu_select_track(tracks[i]["index"])
 			Settings.values["track"] = tracks[i]["index"]
+		"ai_count", "ai_level", "ai_start":
+			var c: Dictionary = game.session.field_cfg
+			var nv := {"count": int(c["count"]), "level": int(c["level"]), "start": int(c["start"])}
+			nv[{"ai_count": "count", "ai_level": "level", "ai_start": "start"}[key]] = i
+			Settings.values["ai_count"] = nv["count"]
+			Settings.values["ai_level"] = nv["level"]
+			Settings.values["ai_start"] = nv["start"]
+			game.menu_set_field(nv["count"], nv["level"], nv["start"])
 		"handling":
 			game.menu_set_preset(game.session.PRESETS[i])
 			Settings.values["preset"] = game.session.PRESETS[i]
@@ -493,6 +505,16 @@ func _update_side(key: String) -> void:
 			side_map.set_track(tr)
 			side_title.text = _track_name().to_upper()
 			side_text.text = "Lap length %.0f m   Width %.0f m\n%s\n\nMore Club 100 circuits are on the way." % [tr.length, tr.width, "Hilly: real elevation" if tr.has_elevation() else "Flat"]
+		"ai_count":
+			var n: int = int(game.session.field_cfg["count"])
+			side_title.text = "OPPONENTS: " + ("NONE" if n == 0 else str(n))
+			side_text.text = "Computer-driven karts on a Club 100 style grid. They have their own lines and pace, make the odd mistake, and bump and rub against you. Everyone waits for the lights.\n\nNone = a free practice lap with the track to yourself."
+		"ai_level":
+			side_title.text = "AI PACE: " + ["ROOKIE", "CLUB", "FAST", "PRO"][int(game.session.field_cfg["level"])]
+			side_text.text = ["Slowest of the field is a long way back. Good for learning to overtake.", "A mixed grid of club racers. A fair race for a decent lap.", "The front of the field is close to the fastest lap the AI can drive.", "Everyone is at the limit of the AI driver. Expect to work for every place."][int(game.session.field_cfg["level"])] + "\n\nEach kart still varies a little from lap to lap."
+		"ai_start":
+			side_title.text = "START: " + ["FRONT", "MIDDLE", "BACK"][int(game.session.field_cfg["start"])]
+			side_text.text = "Where you line up. The grid has two columns, staggered, like the painted slots on the main straight."
 		"handling":
 			side_title.text = "HANDLING: " + game.kart.preset_name.to_upper()
 			side_text.text = HANDLING_INFO[game.kart.preset_name]

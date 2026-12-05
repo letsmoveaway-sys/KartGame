@@ -9,6 +9,8 @@ const Glb := preload("res://scripts/glb_loader.gd")   # Blender .glb loader
 const DriverRig := preload("res://scripts/driver_rig.gd")   # driver lean, head turn and arm IK (A5)
 const EngineSound := preload("res://scripts/engine_sound.gd")   # I1: synthesised two-stroke engine sound
 const AmbientSound := preload("res://scripts/ambient_sound.gd")   # wind, chain whine, clutch clunk
+const AIVisuals := preload("res://scripts/ai_visuals.gd")   # K2: the AI opponents in the 3D world
+const RaceHud := preload("res://scripts/race_hud.gd")
 const TyreSound := preload("res://scripts/tyre_sound.gd")       # I1b: tyre squeal, surfaces, kerbs, wall hits
 const Style := preload("res://scripts/style.gd")   # look and feel styles: photoreal (default) and arcade (F6)
 const TrackLook := preload("res://scripts/track_look.gd")
@@ -158,6 +160,9 @@ func _ready() -> void:
 	add_child(tyre_sound)
 	ambient_sound = AmbientSound.new()
 	add_child(ambient_sound)
+	ai_vis = AIVisuals.new()
+	ai_vis.game = self
+	add_child(ai_vis)
 	_pose_kart(0.0)
 	_update_camera(0.0, true)
 	_apply_style()
@@ -1322,6 +1327,9 @@ func _apply_style() -> void:
 		helmet_node.scale = Vector3.ONE * (1.5 if arcade else 1.0)
 	if arcade or _style_touched:
 		Style.apply_handling(kart, arcade)
+	session.arcade_handling = arcade
+	if session.field != null:
+		session.field.replan()
 
 
 ## Sets every style-dependent colour (furniture materials, tyre walls, crowd) for the current style.
@@ -1442,7 +1450,7 @@ func _start_lights_sequence() -> void:
 
 
 func _update_start_lights(delta: float) -> void:
-	if lights_clock < 0.0 or start_lights.is_empty():
+	if lights_clock < 0.0:
 		return
 	lights_clock += delta
 	var lit := 0 if lights_clock >= lights_out_at else clampi(int(lights_clock / 0.8), 0, 5)
@@ -1450,6 +1458,7 @@ func _update_start_lights(delta: float) -> void:
 		start_lights[i].material_override = light_on_mat if i < lit else light_off_mat
 	if lights_clock >= lights_out_at:
 		lights_clock = -1.0
+		session.release_grid()   # lights out: the opponents (and you) are away
 
 
 ## Trackside dressing: advertising boards on the straights, marshal posts and cones at the corners.
@@ -1923,9 +1932,12 @@ func _physics_process(delta: float) -> void:
 		session.cycle_preset()
 		if style == 1 or _style_touched:
 			Style.apply_handling(kart, style == 1)   # re-apply the arcade modifiers on top of the new preset
+		if session.field != null:
+			session.field.replan()
 	if Input.is_action_just_pressed("next_track"):
 		session.next_track()
 		_build_track()
+		ai_vis.sync()
 		chase_ready = false
 	if Input.is_action_just_pressed("arena"):
 		session.toggle_arena()
@@ -1946,9 +1958,12 @@ func _process(delta: float) -> void:
 		tyre_sound.update(session, "chase" if cam_mode == 0 else "onboard")
 	if ambient_sound:
 		ambient_sound.update(kart, "chase" if cam_mode == 0 else "onboard")
+	ai_vis.update(delta)
 	hud_acc += delta
 	if hud_acc >= 0.1:   # the debug text is rebuilt 10 times a second, not every frame
 		hud_acc = 0.0
+		if session.field != null:
+			race_hud.set_rows(session.field.standings(), style == 1)
 		hud.text = session.hud_text("C camera (%s)  F1 handling  F2 arena  F3 track  F4 2D view  R reset  M mute  F6 style  F7 quality" % CAM_NAMES[cam_mode]) + "\nstyle: %s   quality: %s" % [Style.NAMES[style], "light" if quality == 1 else "full"]
 		_update_arcade_hud(0.1)
 
@@ -1957,6 +1972,8 @@ func _process(delta: float) -> void:
 # Everything the menu needs is here, in one block (the menu itself is scripts/game_menu.gd).
 
 var menu                      # GameMenu
+var ai_vis: Node3D            # AIVisuals: the opponent karts
+var race_hud: Control         # RaceHud: standings
 var track_map: Control        # TrackMap; other code adds AI / ghost markers with track_map.set_marker(...)
 
 
@@ -1975,6 +1992,14 @@ func _build_game_ui() -> void:
 	track_map.offset_right = -20.0
 	track_map.offset_bottom = -20.0
 	ml.add_child(track_map)
+	race_hud = RaceHud.new()
+	race_hud.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	race_hud.offset_left = -250.0
+	race_hud.offset_right = -16.0
+	race_hud.offset_top = 14.0
+	race_hud.offset_bottom = 340.0
+	race_hud.visible = false
+	ml.add_child(race_hud)
 	add_child(ml)
 	ah_mini.visible = false   # the map replaces the old arcade-only minimap
 	menu = GameMenu.new()
@@ -1982,6 +2007,9 @@ func _build_game_ui() -> void:
 	add_child(menu)
 	menu_apply_hud()
 	if fresh_launch:
+		var sv: Dictionary = GameSettings.values
+		if int(sv["ai_count"]) > 0:
+			menu_set_field(int(sv["ai_count"]), int(sv["ai_level"]), int(sv["ai_start"]))
 		GameSettings.launched = true
 		menu.open("main")
 
@@ -2003,16 +2031,20 @@ func _apply_saved_settings() -> void:
 	GameSettings.apply_system(get_tree())
 
 
+
 func menu_apply_hud() -> void:
 	var in_menu: bool = menu != null and menu.visible
 	hud.visible = bool(GameSettings.values["telemetry"]) and not in_menu
 	track_map.visible = bool(GameSettings.values["map"]) and not in_menu
+	race_hud.visible = session.field != null and not in_menu
 
 
 func menu_select_track(i: int) -> void:
 	if not session.load_track(i):
 		return
 	_build_track()
+	ai_vis.sync()
+	_field_visible()
 	chase_ready = false
 	_pose_kart(0.0)
 	_update_camera(0.0, true)
@@ -2024,6 +2056,26 @@ func menu_set_preset(name: String) -> void:
 		Style.apply_handling(kart, style == 1)
 	if session.ai_enabled and session.ai_line != null:
 		session.ai_line.build_plan(kart, session.ai_pace)
+	if session.field != null:
+		session.field.replan()
+
+
+## Opponents from the menu: count 0..11, difficulty 0..3, start position 0..2. Puts everyone on the grid and starts the lights.
+func menu_set_field(count: int, level: int, start: int) -> void:
+	session.arcade_handling = style == 1
+	session.set_field(count, level, start)
+	ai_vis.sync()
+	_field_visible()
+	_start_lights_sequence()
+	chase_ready = false
+	_pose_kart(0.0)
+	_update_camera(0.0, true)
+
+
+func _field_visible() -> void:
+	if race_hud == null:
+		return
+	race_hud.visible = session.field != null and not (menu != null and menu.visible)
 
 
 func menu_set_camera(i: int) -> void:
