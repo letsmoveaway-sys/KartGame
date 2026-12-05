@@ -17,6 +17,10 @@ var wall_type := "tyres"        # "tyres" (soft stack, gives a little) or "concr
 var outer_surface := "gravel"   # what lies between the kerb and the wall: "gravel" or "grass". Optional JSON key "outer_surface".
 
 
+## Optional side file with the elevation profile (JSON key "elevation_file"); DriveSession applies it.
+var elevation_file := ""
+
+
 func load_json(path: String) -> bool:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
@@ -29,6 +33,7 @@ func load_json(path: String) -> bool:
 	track_name = d.get("name", "")
 	width = float(d.get("width_m", 8.0))
 	wall_type = str(d.get("wall", "tyres"))
+	elevation_file = str(d.get("elevation_file", ""))
 	outer_surface = str(d.get("outer_surface", "gravel"))
 	_raise_p = PackedFloat32Array()   # surface table is rebuilt lazily for the new centreline
 	_raise_n = PackedFloat32Array()

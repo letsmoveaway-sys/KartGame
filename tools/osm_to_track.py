@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""OSM extract -> KartGame track JSON (centreline only; width and elevation come from later steps).
+
+Usage:
+  python3 tools/osm_to_track.py data/osm/<slug>.osm data/tracks/<slug>.json --name "Whilton Mill ..." \
+      [--ways 123,456] [--tag sport=karting] [--origin LAT,LON] [--spacing 4] [--reverse] [--start-index N] \
+      [--width 8] [--elevation-file res://data/tracks/<slug>.planning2024.json]
+
+Input is either Overpass JSON (as map.osm for Silverstone) or OSM XML. Ways are picked by --ways (ids) or by
+--tag (default sport=karting plus a highway tag); they are joined end to end into one closed loop, converted to
+local metres (equirectangular about the origin; x east, y = -north, as Silverstone) and resampled every --spacing m.
+The start/finish is point 0: pick it with --start-index (index in the written points) once you know where the
+line is, and --reverse flips direction. Prints the loop length so it can be checked against the published length.
+OSM data is ODbL: the written name carries "(c) OpenStreetMap contributors".
+"""
+import argparse, json, math, sys
+import xml.etree.ElementTree as ET
+
+R = 6371008.8
+
+
+def load(path):
+    txt = open(path, encoding="utf-8").read()
+    nodes, ways = {}, {}
+    if txt.lstrip().startswith("{"):
+        d = json.loads(txt)
+        for e in d["elements"]:
+            if e["type"] == "node":
+                nodes[e["id"]] = (e["lat"], e["lon"])
+            elif e["type"] == "way":
+                ways[e["id"]] = (e["nodes"], e.get("tags", {}))
+    else:
+        root = ET.fromstring(txt)
+        for n in root.iter("node"):
+            nodes[int(n.get("id"))] = (float(n.get("lat")), float(n.get("lon")))
+        for w in root.iter("way"):
+            ways[int(w.get("id"))] = ([int(x.get("ref")) for x in w.iter("nd")],
+                                      {t.get("k"): t.get("v") for t in w.iter("tag")})
+    return nodes, ways
+
+
+def pick(ways, ids, tag):
+    if ids:
+        return [i for i in ids if i in ways]
+    k, v = tag.split("=")
+    return [i for i, (nd, t) in ways.items() if t.get(k) == v and "highway" in t and len(nd) >= 2]
+
+
+def join(way_ids, ways):
+    """Chain ways end to end (reversing where needed) into one node-id loop. Raises if it does not close."""
+    segs = [list(ways[i][0]) for i in way_ids]
+    chain = segs.pop(0)
+    while segs:
+        for j, s in enumerate(segs):
+            if s[0] == chain[-1]:
+                chain += s[1:]
+            elif s[-1] == chain[-1]:
+                chain += s[::-1][1:]
+            elif s[-1] == chain[0]:
+                chain = s[:-1] + chain
+            elif s[0] == chain[0]:
+                chain = s[::-1][:-1] + chain
+            else:
+                continue
+            segs.pop(j)
+            break
+        else:
+            raise SystemExit("ways do not join into one chain; left over: %d (pick ways with --ways)" % len(segs))
+    if chain[0] != chain[-1]:
+        raise SystemExit("chain is not closed (ends differ): check the way list or trace the gap by hand")
+    return chain[:-1]
+
+
+def to_xy(lat, lon, o):
+    x = math.radians(lon - o[1]) * R * math.cos(math.radians(o[0]))
+    y = -math.radians(lat - o[0]) * R
+    return x, y
+
+
+def resample(pts, spacing):
+    n = len(pts)
+    seg = [math.dist(pts[i], pts[(i + 1) % n]) for i in range(n)]
+    total = sum(seg)
+    m = max(3, round(total / spacing))
+    step = total / m
+    out, i, acc = [], 0, 0.0
+    for k in range(m):
+        target = k * step
+        while acc + seg[i] < target - 1e-9:
+            acc += seg[i]
+            i += 1
+        t = (target - acc) / seg[i] if seg[i] else 0.0
+        a, b = pts[i], pts[(i + 1) % n]
+        out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+    return out, total
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("osm"); ap.add_argument("out")
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--ways", default="")
+    ap.add_argument("--tag", default="sport=karting")
+    ap.add_argument("--origin", default="")
+    ap.add_argument("--spacing", type=float, default=4.0)
+    ap.add_argument("--reverse", action="store_true")
+    ap.add_argument("--start-index", type=int, default=0)
+    ap.add_argument("--width", type=float, default=8.0)
+    ap.add_argument("--wall", default="tyres")
+    ap.add_argument("--outer-surface", default="grass")
+    ap.add_argument("--elevation-file", default="")
+    a = ap.parse_args()
+    nodes, ways = load(a.osm)
+    ids = pick(ways, [int(x) for x in a.ways.split(",") if x], a.tag)
+    if not ids:
+        raise SystemExit("no ways picked")
+    chain = join(ids, ways)
+    ll = [nodes[n] for n in chain]
+    o = tuple(float(x) for x in a.origin.split(",")) if a.origin else (
+        sum(p[0] for p in ll) / len(ll), sum(p[1] for p in ll) / len(ll))
+    xy = [to_xy(la, lo, o) for la, lo in ll]
+    if a.reverse:
+        xy = xy[::-1]
+    pts, total = resample(xy, a.spacing)
+    pts = pts[a.start_index:] + pts[:a.start_index]
+    name = "%s (OSM trace, (c) OpenStreetMap contributors, ODbL; origin %.5f, %.5f)" % (a.name, o[0], o[1])
+    d = {"name": name, "width_m": a.width, "outer_surface": a.outer_surface}
+    if a.wall != "tyres":
+        d["wall"] = a.wall
+    if a.elevation_file:
+        d["elevation_file"] = a.elevation_file
+    d["centreline"] = [[round(x, 1), round(y, 1), 0.0] for x, y in pts]
+    with open(a.out, "w") as f:
+        json.dump(d, f, separators=(",", ":"))
+    print("ways %s | %d points | loop %.0f m | origin %.5f, %.5f" % (ids, len(pts), total, *o))
+
+
+if __name__ == "__main__":
+    main()

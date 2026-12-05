@@ -199,8 +199,11 @@ func load_track(index: int) -> bool:
 	var t := TrackData.new()
 	if not t.load_json(TRACK_PATHS[index]):
 		return false
-	if LIDAR_ELEVATION and index == 0:
-		t.apply_elevation_file(LIDAR_PATH)
+	if LIDAR_ELEVATION:
+		# the track JSON names its own elevation file ("elevation_file"); Silverstone GP falls back to LIDAR_PATH
+		var ef: String = t.elevation_file if t.elevation_file != "" else (LIDAR_PATH if index == 0 else "")
+		if ef != "":
+			t.apply_elevation_file(ef)
 	track = t
 	track_index = index
 	has_elev = t.has_elevation()
