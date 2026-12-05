@@ -655,7 +655,7 @@ func _build_scenery() -> void:
 			continue
 		for ch in _add_chunked(tree_meshes[kind], list, [], null, 200.0, 900.0, true):
 			tree_chunks.append([ch[2], ch[0], kind >= 2, ch[1]])
-			if quality == 1:
+			if quality == 2:
 				(ch[2] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Buildings: a glass-fronted clubhouse facing the circuit, a blue hall and a low workshop.
 	var south := c.y + (hi.y - lo.y) * 0.5 + 75.0
@@ -1261,13 +1261,14 @@ func _update_arcade_hud(delta: float) -> void:
 
 ## F7: a lighter look for slower machines. Photoreal and arcade both keep their colours; only shadows, SSAO and glow change.
 func _apply_quality() -> void:
-	var low := quality == 1
+	var low := quality == 2   # 0 full, 1 balanced (no SSAO), 2 light
+	var full := quality == 0
 	if sun_ref:
-		sun_ref.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if low else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-		sun_ref.directional_shadow_max_distance = 60.0 if low else 90.0
+		sun_ref.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if full else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun_ref.directional_shadow_max_distance = 90.0 if full else (75.0 if not low else 60.0)
 		RenderingServer.directional_shadow_atlas_set_size(2048 if low else 3072, true)
 	if env_ref:
-		env_ref.ssao_enabled = (style == 0) and not low
+		env_ref.ssao_enabled = (style == 0) and full
 		env_ref.glow_enabled = not low
 		env_ref.ssil_enabled = false   # screen-space indirect light cost about 8 ms a frame on an integrated GPU for a barely visible bounce: off in both modes
 		env_ref.ssr_enabled = false
@@ -1898,6 +1899,7 @@ func _update_camera(delta: float, snap := false) -> void:
 		if speed_vignette:
 			var vig := clampf((kart.speed - 6.0) / 22.0, 0.0, 1.0)
 			(speed_vignette.material as ShaderMaterial).set_shader_parameter("amount", vig * 0.30 if style == 0 else 0.0)
+			(speed_vignette.material as ShaderMaterial).set_shader_parameter("grain", 0.055 if style == 0 else 0.0)   # faint film grain, like the action-camera footage
 	for n in hidden_in_pov:
 		n.visible = not pov
 	if cam_mode == 0:
@@ -1928,7 +1930,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k and k.pressed and not k.echo and k.physical_keycode == KEY_F6:
 		_set_style(1 - style)
 	if k and k.pressed and not k.echo and k.physical_keycode == KEY_F7:
-		quality = 1 - quality
+		quality = (quality + 1) % 3
 		_apply_quality()
 
 
@@ -1990,7 +1992,7 @@ func _process(delta: float) -> void:
 			race_hud.laps_total = session.race_laps
 			race_hud.set_rows(session.field.standings(), style == 1)
 		_check_finish()
-		hud.text = session.hud_text("C camera (%s)  F1 handling  F2 arena  F3 track  F4 2D view  R reset  M mute  F6 style  F7 quality" % CAM_NAMES[cam_mode]) + "\nstyle: %s   quality: %s" % [Style.NAMES[style], "light" if quality == 1 else "full"]
+		hud.text = session.hud_text("C camera (%s)  F1 handling  F2 arena  F3 track  F4 2D view  R reset  M mute  F6 style  F7 quality" % CAM_NAMES[cam_mode]) + "\nstyle: %s   quality: %s" % [Style.NAMES[style], ["full", "balanced", "light"][quality]]
 		_update_arcade_hud(0.1)
 
 
@@ -2018,7 +2020,7 @@ func _build_game_ui() -> void:
 	speed_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	speed_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var svs := Shader.new()
-	svs.code = "shader_type canvas_item;\nuniform float amount = 0.0;\nvoid fragment() {\n\tvec2 uv = UV - 0.5;\n\tfloat v = smoothstep(0.28, 0.85, length(uv * vec2(1.0, 0.8)));\n\tCOLOR = vec4(0.02, 0.025, 0.035, v * amount);\n}\n"
+	svs.code = "shader_type canvas_item;\nuniform float amount = 0.0;\nuniform float grain = 0.0;\nvoid fragment() {\n\tvec2 uv = UV - 0.5;\n\tfloat v = smoothstep(0.28, 0.85, length(uv * vec2(1.0, 0.8)));\n\tfloat n = fract(sin(dot(floor(UV * vec2(1280.0, 720.0)) + fract(TIME) * 61.0, vec2(12.9898, 78.233))) * 43758.5453);\n\tfloat ga = abs(n - 0.5) * grain;\n\tfloat a = v * amount + ga * (1.0 - v * amount);\n\tvec3 col = (vec3(0.02, 0.025, 0.035) * v * amount + vec3(step(0.5, n)) * ga * (1.0 - v * amount)) / max(a, 0.0001);\n\tCOLOR = vec4(col, a);\n}\n"
 	var svm := ShaderMaterial.new()
 	svm.shader = svs
 	speed_vignette.material = svm

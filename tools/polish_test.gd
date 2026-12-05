@@ -46,7 +46,7 @@ func _process(_d: float) -> bool:
 		if (tc[0] as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			casting += 1
 	_check(casting == node.tree_chunks.size() and casting > 0, "full quality: trees cast shadows", str(casting))
-	node.quality = 1
+	node.quality = 2
 	node._apply_quality()
 	casting = 0
 	for tc in node.tree_chunks:
@@ -54,6 +54,16 @@ func _process(_d: float) -> bool:
 			casting += 1
 	_check(casting == 0, "light quality: trees do not cast shadows")
 	_check(not node.env_ref.ssao_enabled, "light quality: SSAO off")
+	node.quality = 1
+	node._apply_quality()
+	var bal_casting := 0
+	for tc in node.tree_chunks:
+		if (tc[0] as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			bal_casting += 1
+	_check(not node.env_ref.ssao_enabled and node.env_ref.glow_enabled and bal_casting > 0, "balanced quality: no SSAO, still glow and tree shadows")
+	node.quality = 0
+	node._apply_quality()
+	_check(node.env_ref.ssao_enabled, "back to full: SSAO on")
 	node.quality = 0
 	node._apply_quality()
 	# camera buzz: a fast kart on the throttle shakes the picture a little, a parked one hardly at all

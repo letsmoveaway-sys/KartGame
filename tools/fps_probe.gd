@@ -24,7 +24,8 @@ func _cfg(p: int) -> String:
 		4: e.glow_enabled = false; return "full, glow off"
 		5: e.ssao_enabled = false; vp.use_taa = false; return "full, SSAO+TAA off"
 		6: e.ssao_enabled = false; vp.use_taa = false; node.sun_ref.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; return "full, SSAO+TAA off, 2 splits"
-		7: node.quality = 1; node._apply_quality(); return "light"
+		7: node.quality = 1; node._apply_quality(); return "balanced"
+		8: node.quality = 2; node._apply_quality(); return "light"
 	return ""
 var label := ""
 func _process(d: float) -> bool:

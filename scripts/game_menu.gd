@@ -29,7 +29,7 @@ const KEYS := [
 	["Next track", "F3", "Right bumper"],
 	["Assists on / off", "F5", "Start"],
 	["Photoreal / arcade look", "F6", ""],
-	["Full / light quality", "F7", ""],
+	["Quality: full, balanced, light", "F7", ""],
 	["AI drives the kart", "F8", ""],
 	["Mute sound", "M", ""],
 	["2D view", "F4", "Back"],
@@ -333,7 +333,7 @@ func _screen_setup() -> void:
 	_selector("Handling", ["Forgiving", "Balanced", "Lively"], game.session.PRESETS.find(game.kart.preset_name), "handling")
 	_selector("Look", ["Photoreal", "Arcade"], game.style, "look")
 	_selector("Camera", ["Chase", "Behind head", "Driver view", "Nose"], game.cam_mode, "camera")
-	_selector("Quality", ["Full", "Light"], game.quality, "quality")
+	_selector("Quality", ["Full", "Balanced", "Light"], game.quality, "quality")
 	_selector("Assists", ["Off", "On"], 1 if game.session.assists_on() else 0, "assists")
 	_spacer()
 	_btn("BACK", _goto.bind("root"))
@@ -544,7 +544,7 @@ func _update_side(key: String) -> void:
 			side_text.text = CAM_INFO[game.cam_mode]
 		"quality":
 			side_title.text = "QUALITY"
-			side_text.text = "Light turns off soft shadows detail, ambient occlusion and anti-aliasing for a slower computer."
+			side_text.text = "Balanced turns off ambient occlusion (the soft shading in tight spots), which costs a lot on laptop graphics. Light also drops tree shadows, glow and shadow detail."
 		"assists":
 			side_title.text = "ASSISTS"
 			side_text.text = "Steering help for keyboard and gamepad. Also on F5 in the race."

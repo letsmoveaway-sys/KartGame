@@ -1,7 +1,7 @@
 extends SceneTree
 ## I1 engine sound test. Renders the synth straight to a buffer (no audio device needed) and checks it is sane:
 ## finite and bounded, silent-ish never, louder under load, pitch follows rpm, lift-off crackles, chase is brighter than onboard.
-## Also writes engine_idle.wav / engine_full.wav / engine_lift.wav next to the project so you can listen without driving.
+## Also writes engine_idle.wav / engine_full.wav / engine_lift.wav into the Godot user folder (printed at the end; not the repo) so you can listen without driving.
 ## Run via run_sound.bat -> sound_results.txt
 
 const EngineSound := preload("res://scripts/engine_sound.gd")
@@ -226,10 +226,10 @@ func _initialize() -> void:
 	var per_dn := rate * 60.0 / (base_rpm * 0.88)
 	_check("voice pitch follows doppler factor", _autocorr(v_up, int(round(per_up)), rate / 2) > _autocorr(v_up, int(round(per_dn)), rate / 2) and _autocorr(v_dn, int(round(per_dn)), rate / 2) > _autocorr(v_dn, int(round(per_up)), rate / 2), "periods %.0f / %.0f samples" % [per_up, per_dn])
 
-	_write_wav("res://engine_idle.wav", idle)
-	_write_wav("res://engine_full.wav", full)
-	_write_wav("res://engine_lift.wav", lift)
-	print("wrote engine_idle.wav, engine_full.wav, engine_lift.wav")
+	_write_wav("user://engine_idle.wav", idle)
+	_write_wav("user://engine_full.wav", full)
+	_write_wav("user://engine_lift.wav", lift)
+	print("wrote engine_idle.wav, engine_full.wav, engine_lift.wav to ", ProjectSettings.globalize_path("user://"))
 	print("== done: %d checks, %d failed ==" % [checks, fails])
 	quit(1 if fails > 0 else 0)
 

@@ -120,7 +120,7 @@ func _part_a() -> void:
 
 
 func _quality_ok(n: Node) -> bool:
-	n.quality = 1
+	n.quality = 2
 	n._apply_quality()
 	var low_ok: bool = not n.env_ref.ssao_enabled and n.sun_ref.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	n.quality = 0

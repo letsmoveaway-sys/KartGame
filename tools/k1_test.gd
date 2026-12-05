@@ -208,8 +208,8 @@ func _ref_at(ref: PackedFloat32Array, at_s: float) -> float:
 
 ## Lap trace for later ghost work (E3) and C3: one row per tick (120 Hz). Provisional format until C3 fixes it.
 func _write_lap(preset: String, rows: Array, lap: float) -> void:
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://data/laps"))
-	var path := "res://data/laps/ai_%s_kart_silverstone_gp.csv" % preset
+	DirAccess.make_dir_recursive_absolute("user://laps")   # not res://data/laps: running the test must not change tracked files
+	var path := "user://laps/ai_%s_kart_silverstone_gp.csv" % preset
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		print("   (could not write %s)" % path)

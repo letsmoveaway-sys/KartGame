@@ -15,7 +15,7 @@ static var values := {
 	"track": 0,          # index into DriveSession.TRACK_PATHS
 	"preset": "balanced",
 	"style": 0,          # 0 photoreal, 1 arcade
-	"quality": 0,        # 0 full, 1 lighter
+	"quality": 1,        # 0 full, 1 balanced (no ambient occlusion), 2 light; balanced is the default because full is slow on laptop graphics
 	"camera": 0,         # index into main3d CAM_NAMES
 	"volume": 8,         # 0..10 steps of master volume
 	"vol_engine": 10,    # 0..10 mix sliders: engine, tyres and surfaces, wind and drivetrain (10 = as designed)
@@ -46,6 +46,9 @@ static func load_file() -> void:
 	# One-off: the developer text block used to be on by default; settings saved before the player HUD existed keep it on, so reset it once.
 	if not cf.has_section_key("settings", "hud_v2"):
 		values["telemetry"] = false
+	# One-off: quality 1 used to mean "light"; light is now 2 and 1 is the new Balanced tier.
+	if not cf.has_section_key("settings", "q_v3") and int(values["quality"]) == 1:
+		values["quality"] = 2
 
 
 static func save_file() -> void:
@@ -55,6 +58,7 @@ static func save_file() -> void:
 	for k in values:
 		cf.set_value("settings", k, values[k])
 	cf.set_value("settings", "hud_v2", true)
+	cf.set_value("settings", "q_v3", true)
 	cf.save(PATH)
 
 

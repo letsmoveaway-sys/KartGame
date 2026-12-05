@@ -172,6 +172,7 @@ void fragment() {
 			rough = 0.8;
 		}
 		alb = base * mix(1.0, detail, 0.7);
+		alb *= 0.80 + 0.20 * (vnoise(p * 0.55) * 0.6 + vnoise(p * 3.1) * 0.4);   // dirty weathered concrete, not fresh white
 		spec = 0.3;
 		if (kind > 1.5) {
 			float rib = sin(s * 6.2831853 / 0.30);
