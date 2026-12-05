@@ -8,6 +8,7 @@ extends Node3D
 const Glb := preload("res://scripts/glb_loader.gd")   # Blender .glb loader
 const DriverRig := preload("res://scripts/driver_rig.gd")   # driver lean, head turn and arm IK (A5)
 const EngineSound := preload("res://scripts/engine_sound.gd")   # I1: synthesised two-stroke engine sound
+const AmbientSound := preload("res://scripts/ambient_sound.gd")   # wind, chain whine, clutch clunk
 const TyreSound := preload("res://scripts/tyre_sound.gd")       # I1b: tyre squeal, surfaces, kerbs, wall hits
 const Style := preload("res://scripts/style.gd")   # look and feel styles: photoreal (default) and arcade (F6)
 const TrackLook := preload("res://scripts/track_look.gd")
@@ -77,6 +78,7 @@ var crowd_mi: MultiMeshInstance3D
 var crowd_photo: Array[Color] = []
 var crowd_arcade: Array[Color] = []
 var engine_sound = null               # EngineSound instance (M key mutes)
+var ambient_sound = null            # AmbientSound instance
 var tyre_sound = null                 # TyreSound instance (M key mutes)
 var start_lights: Array[MeshInstance3D] = []
 var light_on_mat: StandardMaterial3D
@@ -154,6 +156,8 @@ func _ready() -> void:
 	add_child(engine_sound)
 	tyre_sound = TyreSound.new()
 	add_child(tyre_sound)
+	ambient_sound = AmbientSound.new()
+	add_child(ambient_sound)
 	_pose_kart(0.0)
 	_update_camera(0.0, true)
 	_apply_style()
@@ -1888,9 +1892,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k and k.pressed and not k.echo and k.physical_keycode == KEY_M and engine_sound:
 		engine_sound.muted = not engine_sound.muted
 		engine_sound.player.stream_paused = engine_sound.muted
-		if tyre_sound:
-			tyre_sound.muted = engine_sound.muted
-			tyre_sound.player.stream_paused = engine_sound.muted
+		menu_set_mute(engine_sound.muted)
 	if k and k.pressed and not k.echo and k.physical_keycode == KEY_F6:
 		_set_style(1 - style)
 	if k and k.pressed and not k.echo and k.physical_keycode == KEY_F7:
@@ -1942,6 +1944,8 @@ func _process(delta: float) -> void:
 		engine_sound.update(kart, "chase" if cam_mode == 0 else "onboard")
 	if tyre_sound:
 		tyre_sound.update(session, "chase" if cam_mode == 0 else "onboard")
+	if ambient_sound:
+		ambient_sound.update(kart, "chase" if cam_mode == 0 else "onboard")
 	hud_acc += delta
 	if hud_acc >= 0.1:   # the debug text is rebuilt 10 times a second, not every frame
 		hud_acc = 0.0
@@ -1995,6 +1999,7 @@ func _apply_saved_settings() -> void:
 	_apply_quality()
 	cam_mode = clampi(int(v["camera"]), 0, CAM_NAMES.size() - 1)
 	menu_set_mute(bool(v["muted"]))
+	menu_apply_mix()
 	GameSettings.apply_system(get_tree())
 
 
@@ -2026,8 +2031,20 @@ func menu_set_camera(i: int) -> void:
 	chase_ready = false
 
 
+## Applies the three sound-mix sliders (engine, tyres and surfaces, wind and drivetrain). The synths have their own base levels,
+## so the slider only scales them: 10 = as designed.
+func menu_apply_mix() -> void:
+	var v: Dictionary = GameSettings.values
+	if engine_sound:
+		engine_sound.volume = 0.5 * float(v["vol_engine"]) / 10.0
+	if tyre_sound:
+		tyre_sound.volume = 0.5 * float(v["vol_tyres"]) / 10.0
+	if ambient_sound:
+		ambient_sound.volume = float(v["vol_wind"]) / 10.0
+
+
 func menu_set_mute(muted: bool) -> void:
-	for snd in [engine_sound, tyre_sound]:
+	for snd in [engine_sound, tyre_sound, ambient_sound]:
 		if snd:
 			snd.muted = muted
 			snd.player.stream_paused = muted

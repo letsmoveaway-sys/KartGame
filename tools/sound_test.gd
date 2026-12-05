@@ -5,6 +5,9 @@ extends SceneTree
 ## Run via run_sound.bat -> sound_results.txt
 
 const EngineSound := preload("res://scripts/engine_sound.gd")
+const TyreSound := preload("res://scripts/tyre_sound.gd")
+const AmbientSound := preload("res://scripts/ambient_sound.gd")
+const KartVoice := preload("res://scripts/kart_voice.gd")
 var fails := 0
 var checks := 0
 
@@ -149,9 +152,105 @@ func _initialize() -> void:
 			ok = false
 	_check("stays finite and bounded through changing rpm and throttle", ok)
 
+
+	# ---- tyres, surfaces, kerbs, walls (tyre_sound.gd) ----
+	var base := {"speed": 20.0, "slip": 0.0, "surface": 0, "rumble": 0.0, "scrape": 0.0, "impact": 0.0, "hard": false, "kerb_hit": 0.0}
+	var quiet := _tyre(base)
+	var sq := base.duplicate()
+	sq["slip"] = 14.0
+	var squeal := _tyre(sq)
+	_check("tyre squeal is louder than rolling grip", _rms(squeal, rate / 4) > _rms(quiet, rate / 4) * 2.0, "%.4f vs %.4f" % [_rms(squeal, rate / 4), _rms(quiet, rate / 4)])
+	var grass := base.duplicate()
+	grass["surface"] = 5
+	var gravel := base.duplicate()
+	gravel["surface"] = 4
+	var g_grass := _tyre(grass)
+	var g_gravel := _tyre(gravel)
+	_check("gravel is louder and harsher than grass", _rms(g_gravel, rate / 4) > _rms(g_grass, rate / 4) and _rough(g_gravel, rate / 4) > _rough(g_grass, rate / 4))
+	var kb := base.duplicate()
+	kb["surface"] = 2
+	kb["rumble"] = 1.0
+	_check("kerb rumble is louder than plain tarmac", _rms(_tyre(kb), rate / 4) > _rms(quiet, rate / 4) * 2.0)
+	var hit_soft := base.duplicate()
+	hit_soft["impact"] = 1.0
+	var hit_hard := hit_soft.duplicate()
+	hit_hard["hard"] = true
+	var ts = TyreSound.new()
+	var thump := _mono(ts.render(rate / 2, hit_soft, "onboard"))
+	var ts2 = TyreSound.new()
+	var crack := _mono(ts2.render(rate / 2, hit_hard, "onboard"))
+	_check("wall impacts are loud, finite and bounded", _finite(thump) and _finite(crack) and _peak(thump) > 0.1 and _peak(crack) > 0.1 and _peak(crack) <= 1.0)
+	_check("concrete crack is sharper than a tyre-wall thump", _rough(crack) > _rough(thump))
+
+	# ---- wind, chain whine, clutch clunk (ambient_sound.gd) ----
+	var am_slow := _mono(_amb({"speed": 3.0, "throttle": 0.0, "clunk": 0.0}, "onboard"))
+	var am_fast := _mono(_amb({"speed": 25.0, "throttle": 0.0, "clunk": 0.0}, "onboard"))
+	var am_chase := _mono(_amb({"speed": 25.0, "throttle": 0.0, "clunk": 0.0}, "chase"))
+	_check("wind grows with speed", _rms(am_fast, rate / 2) > _rms(am_slow, rate / 2) * 3.0, "%.4f vs %.4f" % [_rms(am_fast, rate / 2), _rms(am_slow, rate / 2)])
+	_check("wind is quieter in the chase view", _rms(am_chase, rate / 2) < _rms(am_fast, rate / 2) * 0.6)
+	_check("ambient output finite and bounded", _finite(am_fast) and _peak(am_fast) <= 1.0)
+	var clunk := _mono(_amb({"speed": 0.5, "throttle": 1.0, "clunk": 1.0}, "onboard"))
+	var no_clunk := _mono(_amb({"speed": 0.5, "throttle": 1.0, "clunk": 0.0}, "onboard"))
+	_check("clutch clunk is audible at engagement", _rms(clunk) > _rms(no_clunk) * 5.0 + 0.002)
+	var ak := AmbientSound.new()
+	var fake := _FakeKart.new()
+	fake.rpm = 3900.0
+	fake.throttle = 1.0
+	var pr0: Dictionary = ak.params_from(fake)
+	fake.rpm = 4100.0
+	var pr1: Dictionary = ak.params_from(fake)
+	_check("clunk triggers exactly when the revs cross 4,000 rpm", float(pr0["clunk"]) == 0.0 and float(pr1["clunk"]) > 0.0)
+
+	# ---- AI kart voice: doppler and distance ----
+	var approach := KartVoice.doppler_factor(Vector3(100, 0, 0), Vector3(-30, 0, 0), Vector3.ZERO, Vector3.ZERO)
+	var recede := KartVoice.doppler_factor(Vector3(-100, 0, 0), Vector3(-30, 0, 0), Vector3.ZERO, Vector3.ZERO)
+	_check("approaching kart sounds higher, receding lower (doppler)", approach > 1.05 and recede < 0.95, "%.3f / %.3f" % [approach, recede])
+	_check("standing still gives no doppler", is_equal_approx(KartVoice.doppler_factor(Vector3(50, 0, 0), Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), 1.0))
+	var kv = KartVoice.new()
+	var fk := KartPhysics.new()
+	fk.rpm = 9000.0
+	fk.throttle = 0.8
+	fk.speed = 25.0
+	var v_flat := _mono(kv.render_for(rate / 2, fk, 1.0))
+	_check("AI kart voice renders finite, audible sound", _finite(v_flat) and _rms(v_flat, rate / 8) > 0.005 and _peak(v_flat) <= 1.0)
+	var base_rpm: float = EngineSound.rpm_target(fk)
+	var kv2 = KartVoice.new()
+	kv2.synth._rpm = base_rpm * 1.12
+	kv2.synth._tgt = base_rpm * 1.12
+	var v_up := _mono(kv2.render_for(rate, fk, 1.12))
+	var kv3 = KartVoice.new()
+	kv3.synth._rpm = base_rpm * 0.88
+	kv3.synth._tgt = base_rpm * 0.88
+	var v_dn := _mono(kv3.render_for(rate, fk, 0.88))
+	var per_up := rate * 60.0 / (base_rpm * 1.12)
+	var per_dn := rate * 60.0 / (base_rpm * 0.88)
+	_check("voice pitch follows doppler factor", _autocorr(v_up, int(round(per_up)), rate / 2) > _autocorr(v_up, int(round(per_dn)), rate / 2) and _autocorr(v_dn, int(round(per_dn)), rate / 2) > _autocorr(v_dn, int(round(per_up)), rate / 2), "periods %.0f / %.0f samples" % [per_up, per_dn])
+
 	_write_wav("res://engine_idle.wav", idle)
 	_write_wav("res://engine_full.wav", full)
 	_write_wav("res://engine_lift.wav", lift)
 	print("wrote engine_idle.wav, engine_full.wav, engine_lift.wav")
 	print("== done: %d checks, %d failed ==" % [checks, fails])
 	quit(1 if fails > 0 else 0)
+
+
+class _FakeKart:
+	var rpm := 0.0
+	var throttle := 0.0
+	var speed := 0.0
+	var clutch_rpm := 7000.0
+	var wheel_radius := 0.14
+	var overall_ratio := 6.5
+
+
+## One second of tyre sound for the given parameters, warmed up so the smoothed levels have settled.
+func _tyre(p: Dictionary) -> PackedFloat32Array:
+	var t = TyreSound.new()
+	var _w := t.render(int(TyreSound.MIX_RATE) / 2, p, "onboard")
+	return _mono(t.render(int(TyreSound.MIX_RATE), p, "onboard"))
+
+
+func _amb(p: Dictionary, view: String) -> PackedVector2Array:
+	var a = AmbientSound.new()
+	var _w := a.render(int(AmbientSound.MIX_RATE) / 2, p, view)
+	return a.render(int(AmbientSound.MIX_RATE), p, view)

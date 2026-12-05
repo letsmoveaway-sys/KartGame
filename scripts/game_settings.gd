@@ -18,6 +18,9 @@ static var values := {
 	"quality": 0,        # 0 full, 1 lighter
 	"camera": 0,         # index into main3d CAM_NAMES
 	"volume": 8,         # 0..10 steps of master volume
+	"vol_engine": 10,    # 0..10 mix sliders: engine, tyres and surfaces, wind and drivetrain (10 = as designed)
+	"vol_tyres": 10,
+	"vol_wind": 10,
 	"muted": false,
 	"fullscreen": false,
 	"vsync": true,

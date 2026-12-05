@@ -349,6 +349,9 @@ func _apply(key: String, i: int) -> void:
 		"volume":
 			Settings.values["volume"] = i
 			Settings.apply_system(game.get_tree())
+		"vol_engine", "vol_tyres", "vol_wind":
+			Settings.values[key] = i
+			game.menu_apply_mix()
 		"sound":
 			Settings.values["muted"] = i == 1
 			game.menu_set_mute(i == 1)
@@ -400,6 +403,9 @@ func _screen_controls() -> void:
 func _screen_settings() -> void:
 	_heading("SETTINGS")
 	_selector("Volume", ["0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"], int(Settings.values["volume"]), "volume")
+	_selector("  Engine", ["0","1","2","3","4","5","6","7","8","9","10"], int(Settings.values["vol_engine"]), "vol_engine")
+	_selector("  Tyres and surfaces", ["0","1","2","3","4","5","6","7","8","9","10"], int(Settings.values["vol_tyres"]), "vol_tyres")
+	_selector("  Wind and drivetrain", ["0","1","2","3","4","5","6","7","8","9","10"], int(Settings.values["vol_wind"]), "vol_wind")
 	_selector("Sound", ["On", "Muted"], 1 if Settings.values["muted"] else 0, "sound")
 	_selector("Display", ["Windowed", "Fullscreen"], 1 if Settings.values["fullscreen"] else 0, "display")
 	_selector("VSync", ["Off", "On"], 1 if Settings.values["vsync"] else 0, "vsync")
@@ -411,7 +417,7 @@ func _screen_settings() -> void:
 	side.visible = true
 	side_title.text = "SETTINGS"
 	side_map.visible = false
-	side_text.text = "Settings are saved and kept next time.\n\nRender scale draws the 3D picture at a lower resolution for a slower computer; the menus and map stay sharp.\n\nTelemetry text is the speed, rpm and lap block at the top left."
+	side_text.text = "Settings are saved and kept next time.\n\nVolume is the master level; Engine, Tyres and Wind balance the mix underneath it (10 is as designed).\n\nRender scale draws the 3D picture at a lower resolution for a slower computer; the menus and map stay sharp.\n\nTelemetry text is the speed, rpm and lap block at the top left."
 
 
 # ------------------------------------------------------------------ selector rows

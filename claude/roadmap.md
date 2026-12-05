@@ -33,7 +33,9 @@ Reference frames: reference/m1a/ (laptop only, git-ignored). Game shots: run_sho
 - [x] Main menu on launch, pause menu (Esc / P), saved settings; HUD track map with markers ready for AI and ghost (Sonnet). Test: run_menu.bat; screenshots: run_menu_shots.bat. Menu look follows photoreal/arcade. Adding a path to DriveSession.TRACK_PATHS makes a new track appear in the menu automatically.
 - [ ] Menu follow-ups: remap controls, lap/race-mode options, track pick shows best lap (Sonnet)
 - [ ] AI opponents (next; show them on the map with track_map.set_marker) (Opus for the racecraft, Sonnet for wiring)
-- [ ] Sound and wall contact polish
+- [x] Sound polish pass (2026-12-05, Sonnet; synth built in code, tuned by test not by ear): wind and chain whine plus a clutch clunk as revs cross 4,000 rpm (scripts/ambient_sound.gd); per-kart engine voice with distance, pan and Doppler for AI karts (scripts/kart_voice.gd); Settings has Engine / Tyres / Wind mix sliders. 26 checks in run_sound.bat cover engine, tyres, gravel vs grass, kerbs, walls, wind, clunk, Doppler. Engine tone was already fitted to the onboard video audio.
+  - AI hook: `var v := KartVoice.new(); add_child(v)` then each frame `v.update(kart_physics, world_pos, world_vel, cam_pos, cam_vel)`
+- [ ] Sound: tune by ear with Dan (squeal, kerb, wind levels are guesses; no tyre reference recording), wheelspin/lockup squeal (Dan listens, Sonnet adjusts)
 - [ ] GPS ghost and coaching
 - [ ] Optional arcade look and VR
 
