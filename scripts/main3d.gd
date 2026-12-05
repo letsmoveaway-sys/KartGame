@@ -646,7 +646,7 @@ func _build_scenery() -> void:
 	if club == null:
 		_box(Vector3(150.0, 14.0, 26.0), Vector3(c.x, 7.0, south), Color(0.80, 0.82, 0.86), track_root)
 		_box(Vector3(150.0, 4.0, 0.6), Vector3(c.x, 9.0, south - 13.2), Color(0.25, 0.45, 0.65), track_root)
-	_box(Vector3(60.0, 18.0, 40.0), Vector3(c.x - 110.0, 9.0, south + 30.0), Color(0.15, 0.28, 0.65), track_root)
+	_box(Vector3(60.0, 18.0, 40.0), Vector3(c.x - 110.0, 9.0, south + 30.0), Color(0.42, 0.45, 0.50), track_root)
 	_box(Vector3(40.0, 8.0, 25.0), Vector3(c.x + 95.0, 4.0, south + 10.0), Color(0.75, 0.75, 0.72), track_root)
 
 

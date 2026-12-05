@@ -9,8 +9,9 @@ Reference frames: reference/m1a/ (laptop only, git-ignored). Game shots: run_sho
 - [x] Grass run-off beyond kerb, tyre walls moved back 2.5 -> 6.0 m (Dan approved) (Sonnet)
 - [x] Darker patchy grass, plain white concrete kerbs, tarmac repair patches (Sonnet)
 - [x] Broader, flatter kart nose (rebuilt with Blender, headless: blender --background --python-expr exec build_kart.py). LOD models not rebuilt yet. Driver's shoe still not modelled (Opus)
-- [ ] Lamp posts, tyre wall spacing/size, distant buildings (still low-poly) (Sonnet)
-- [ ] FOV check against real frames (Opus if it needs a lens model)
+- [x] Distant blue building recoloured to muted grey; lamps and tyre wall spacing checked against real frames and left as is (Sonnet)
+- [x] FOV checked: framing matches; remaining edge-line difference is the real kart sitting left of centre (not a lens issue)
+- [ ] Still low-poly: trees (large faceted canopies); consider denser, softer foliage (Sonnet)
 
 ## Physics: real values (done 2026-12-05, details in claude/physics-values.md)
 - [x] Clutch engagement at 4000 rpm (lock-up 7000 is a guess) (Sonnet)
