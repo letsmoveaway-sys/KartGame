@@ -221,7 +221,7 @@ void sky() {
 	photo_sky_mat = skym
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = 1.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_exposure = 1.0
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
@@ -249,9 +249,9 @@ void sky() {
 	if sky_sun_dir != Vector3.ZERO:
 		sun.transform = Transform3D(Basis.looking_at(-sky_sun_dir, Vector3.UP), Vector3.ZERO)   # light comes from the HDRI's sun
 	sun.light_color = Color(1.0, 0.95, 0.86)
-	sun.light_energy = 1.25
+	sun.light_energy = 0.55
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.5
+	sun.shadow_blur = 2.5   # overcast: soft, faint shadows
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	# M0a: shadows packed tighter near the camera so the kart's own shadow is sharp and touches the ground.
 	sun.directional_shadow_max_distance = 110.0
@@ -1265,9 +1265,12 @@ func _apply_quality() -> void:
 	if env_ref:
 		env_ref.ssao_enabled = (style == 0) and not low
 		env_ref.glow_enabled = not low
+		env_ref.ssil_enabled = (style == 0) and not low   # screen-space indirect light: coloured bounce from grass and kerbs onto the kart
+		env_ref.ssr_enabled = false
 	if msaa_default < 0:
 		msaa_default = int(get_viewport().msaa_3d)
 	get_viewport().msaa_3d = (Viewport.MSAA_DISABLED if low else msaa_default) as Viewport.MSAA
+	get_viewport().use_taa = not low   # temporal anti-aliasing smooths the fine tarmac and tyre-wall detail
 
 
 # ---------------------------------------------------------------- style (F6)
@@ -1300,7 +1303,7 @@ func _apply_style() -> void:
 			env_ref.adjustment_contrast = 1.08
 		else:
 			sky_ref.sky_material = photo_sky_mat
-			env_ref.ambient_light_energy = 0.6
+			env_ref.ambient_light_energy = 1.0
 			env_ref.tonemap_mode = Environment.TONE_MAPPER_AGX
 			env_ref.tonemap_exposure = 1.0
 			env_ref.fog_light_color = Color(0.68, 0.77, 0.88)
@@ -1314,7 +1317,7 @@ func _apply_style() -> void:
 			env_ref.adjustment_contrast = 1.04
 	if sun_ref:
 		sun_ref.light_color = Color(1.0, 0.93, 0.82) if arcade else Color(1.0, 0.95, 0.86)
-		sun_ref.light_energy = 1.35 if arcade else 1.25
+		sun_ref.light_energy = 1.35 if arcade else 0.55
 		sun_ref.shadow_blur = 2.5 if arcade else 1.5
 	surface_mat.set_shader_parameter("arcade", 1.0 if arcade else 0.0)
 	grass_mat.set_shader_parameter("arcade", 1.0 if arcade else 0.0)

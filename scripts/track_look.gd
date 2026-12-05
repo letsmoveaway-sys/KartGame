@@ -328,16 +328,7 @@ void sky() {
 	float u = atan(d.x, d.z) / TAU + 0.5;
 	float v = acos(clamp(d.y, -1.0, 1.0)) / PI;
 	vec3 col = min(texture(hdri, vec2(u, v)).rgb, vec3(24.0)) * exposure;
-	if (d.y > 0.0) {
-		// M1a: overcast British look: grey broken cloud deck with brighter gaps near the horizon, as in the onboard footage
-		vec2 cuv = d.xz / (d.y + 0.25) * 1.3;
-		float cl = fbm(cuv + vec2(3.0, 7.0));
-		float lum = dot(col, vec3(0.299, 0.587, 0.114));
-		vec3 deck = mix(vec3(0.30, 0.32, 0.37), vec3(0.78, 0.78, 0.80), smoothstep(0.30, 0.75, cl));
-		deck = mix(deck, vec3(0.88, 0.80, 0.70), 0.35 * smoothstep(0.55, 0.0, d.y) * smoothstep(0.35, 0.7, cl));
-		float k = smoothstep(0.0, 0.1, d.y);
-		col = mix(col, deck * (0.8 + 0.4 * min(lum, 1.0)), 0.85 * k);
-	}
+	col *= 1.0;
 	if (d.y < 0.0) {
 		col = mix(col, vec3(0.62, 0.70, 0.78), smoothstep(0.0, -0.05, d.y));
 	}

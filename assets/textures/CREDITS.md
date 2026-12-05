@@ -16,3 +16,7 @@ How they are used (scripts/track_look.gd): the diffuse maps supply brightness de
 multiplied onto the track colours), so the overall colours stay as designed. Normal and roughness maps are used as they are.
 Every file is optional: delete one and the shaders fall back to procedural surfaces for that material.
 If the project is ever published, OpenStreetMap data still needs "(c) OpenStreetMap contributors (ODbL)" credit.
+
+## Sky replaced 2026-12-05 (M1a graphics pass; first tried a cloudless overcast sky, then this one with real clouds)
+| sky.hdr | `farmland_overcast` (https://polyhaven.com/a/farmland_overcast) | Grzegorz Wronkowski | overcast cloud sky and lighting, matched to the onboard footage; CC0, 2k HDR | 6,529,738 |
+The earlier clear-sky file (`qwantani_afternoon_puresky`) was replaced.

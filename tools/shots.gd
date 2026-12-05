@@ -81,7 +81,7 @@ func _process(_d: float) -> bool:
 		if wait <= 0:
 			var img := root.get_viewport().get_texture().get_image()
 			img.save_png(ProjectSettings.globalize_path("res://shots/%s.png" % sh[0]))
-			print("saved %s" % sh[0])
+			print("saved %s  (%.0f fps)" % [sh[0], Engine.get_frames_per_second()])
 			node.set_process(true)
 			idx += 1
 			phase = 0
