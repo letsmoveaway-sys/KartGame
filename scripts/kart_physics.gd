@@ -27,6 +27,9 @@ var analog_steer_k_scale := 0.5 # steer_rate_speed_k is multiplied by this for a
 # stick or wheel gets there in 0.10 s, the keys in 0.18 s, at any speed. Only applies with the steering assist on.
 var steer_flick_time_analog := 0.10
 var steer_flick_time_keys := 0.18
+# The flick time grows with speed: time * (1 + k * max(0, vx - 8) / 10). Without this, a full-lock left-right weave at 60-95 km/h
+# spun the kart (peak rear slip 35-85 deg); with k = 2 it stays under 7 deg. Low-speed flick is nearly unchanged.
+var steer_flick_speed_k := 2.0
 
 # --- Drivetrain: Junior Max, direct drive, centrifugal clutch (placeholders) ---
 var wheel_radius := 0.14        # m
@@ -184,7 +187,8 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 	var rate_k := steer_rate_speed_k * (analog_steer_k_scale if analog_input else 1.0)
 	var rate := steer_rate / (1.0 + rate_k * maxf(0.0, absf(vx) - 8.0) / 10.0)
 	if steer_assist:
-		rate = maxf(rate, steer_limit / (steer_flick_time_analog if analog_input else steer_flick_time_keys))
+		var flick_time := (steer_flick_time_analog if analog_input else steer_flick_time_keys) * (1.0 + steer_flick_speed_k * maxf(0.0, absf(vx) - 8.0) / 10.0)
+		rate = maxf(rate, steer_limit / flick_time)
 	steer = move_toward(steer, steer_input * steer_limit, rate * dt)
 
 	# Slip angles. v_ref floor avoids the singularity at standstill.
