@@ -37,7 +37,17 @@ GLOVE  = (0.012, 0.012, 0.014)
 M_SUIT = kh.mat_livery("Livery_Suit", rough=0.85, coat=0.0)
 M_VEST = kh.mat_livery("Livery_Vest", rough=0.4, coat=0.3)
 M_HELM = kh.mat_livery("Livery_Helmet", rough=0.12, coat=1.0)
-M_VISOR = kh.mat("Visor_Iridium", (0.10, 0.13, 0.16), metal=0.25, rough=0.03)
+M_VISOR = kh.mat("Visor_Iridium", (0.10, 0.22, 0.45), metal=0.0, rough=0.04)
+_vb = M_VISOR.node_tree.nodes.get("Principled BSDF")
+_vb.inputs["Alpha"].default_value = 0.32                       # clear shield with a light blue tint, dark interior behind
+try:
+    M_VISOR.surface_render_method = 'BLENDED'
+except Exception:
+    pass
+try:
+    M_VISOR.blend_method = 'BLEND'
+except Exception:
+    pass
 M_GASKET = kh.mat("Helmet_Gasket", (0.02, 0.02, 0.02), rough=0.6)
 M_STEEL = kh.mat("Steel_Dark", (0.22, 0.22, 0.24), metal=1.0, rough=0.35)
 M_BOOT = kh.mat_livery("Livery_Boot", rough=0.5, coat=0.2)
@@ -512,7 +522,7 @@ def sstep(a, b, x):
 def shape_helmet(co):
     """Shapes the head ellipsoid like a real full-face shell, not a ball: egg profile (longer and lower at the back,
     flatter crown), widest at the ears, a jutting jaw with a narrow chin bar, a brow ridge over the visor."""
-    x, y, z = co.x, co.y, co.z
+    x, y, z = co.x * 1.05, co.y, co.z
     zn = z / HR[2]
     if x < 0:
         x *= 1.15                                                   # longer at the back (egg shape)
@@ -576,6 +586,8 @@ visor = eye_strip("visor", (HR[0] + 0.013, HR[1] + 0.011, HR[2] + 0.010), HC + V
 parts = [shell, gasket, visor]
 for s in (1, -1):                                               # visor pivots
     parts.append(kh.cyl("pivot", 0.024, 0.010, HC + Vector((0.025, s * (HR[1] * 1.06 + 0.002), 0.012)), M_STEEL, C, verts=20))
+    parts.append(kh.cyl("pivot_knob", 0.012, 0.012, HC + Vector((0.025, s * (HR[1] * 1.06 + 0.012), 0.012)), M_VENT, C, verts=16))
+    parts.append(kh.rbox("pivot_latch", (0.030, 0.008, 0.012), HC + Vector((0.052, s * (HR[1] * 1.06 + 0.004), 0.008)), M_VENT, C, bevel=0.003))
 neck_roll = kh.lathe("neck_roll", [(0.085, -0.004), (0.098, 0.0), (0.100, 0.012), (0.086, 0.016)], M_GASKET, C, segs=32, axis='Z')
 neck_roll.location = HC + Vector((-0.01, 0, -0.112))
 neck_roll.scale = (1.2, 1.0, 1.0)
@@ -589,11 +601,21 @@ def surf(ux, uy, uz, push=0.0):
     return HC + co + n_ * push, math.atan2(n_.x, n_.z)
 
 
-pt, pit = surf(1.0, 0.0, -0.72, 0.003)
-parts.append(kh.rbox("chin_vent", (0.020, 0.058, 0.026), pt, M_VENT, C, bevel=0.006, rot=(0, pit, 0)))
-for s_ in (1, -1):
-    pt, pit = surf(0.32, s_ * 0.20, 1.0, 0.0)
-    parts.append(kh.rbox("top_vent", (0.060, 0.016, 0.008), pt, M_VENT, C, bevel=0.003, rot=(0, pit, 0)))
+def surf_eul(ux, uy, uz, push=0.0):
+    """Like surf(), but also the full rotation that stands a part's Z axis on the surface normal."""
+    d_ = Vector((ux, uy, uz)).normalized()
+    pt_, _ = surf(ux, uy, uz, push)
+    n_ = Vector((d_.x / HR[0], d_.y / HR[1], d_.z / HR[2])).normalized()
+    return pt_, Vector((0, 0, 1)).rotation_difference(n_).to_euler()
+
+
+pt, pit = surf(1.0, 0.0, -0.72, -0.002)
+parts.append(kh.rbox("chin_vent", (0.008, 0.042, 0.016), pt, M_VENT, C, bevel=0.003, rot=(0, pit, 0)))
+for row_dir, ys in (((0.30, 1.0), (-0.30, -0.15, 0.0, 0.15, 0.30)), ((0.62, 0.78), (-0.36, -0.24, -0.12, 0.0, 0.12, 0.24, 0.36)),
+                    ((-0.05, 1.0), (-0.22, -0.11, 0.0, 0.11, 0.22))):
+    for yv in ys:                                           # rows of small round vent holes: brow, crown front, crown rear
+        pt, eul = surf_eul(row_dir[0], yv, row_dir[1], -0.0012)
+        parts.append(kh.cyl("vent_dot", 0.0055, 0.004, pt, M_VENT, C, verts=10, axis='Z', rot=eul))
 pt, pit = surf(-1.0, 0.0, 0.30, 0.0)
 parts.append(kh.rbox("spoiler", (0.030, 0.070, 0.006), pt, M_VENT, C, bevel=0.003, rot=(0, pit, 0)))
 for s_ in (1, -1):
