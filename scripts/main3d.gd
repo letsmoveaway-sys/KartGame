@@ -463,6 +463,8 @@ func _build_track() -> void:
 	tyre_mm = null
 	crowd_mm = null
 	WALL_OFFSET = track.wall_offset
+	grass_mat.set_shader_parameter("dry", float(track.look.get("dry", 0.0)))
+	surface_mat.set_shader_parameter("tarmac_light", float(track.look.get("tarmac", 1.0)))
 	var indoor := IndoorVenue.is_indoor(track)
 	_build_terrain()
 	if indoor:
@@ -496,7 +498,8 @@ func _build_track() -> void:
 			sqm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_build_gantry(half, sp3, sp["heading"])
 	if not indoor:
-		_build_lamps(half)
+		if bool(track.look.get("lamps", true)):
+			_build_lamps(half)
 		_build_props(half)
 		_build_scenery()
 	if FURNITURE and not session.arena and not indoor:
@@ -522,6 +525,9 @@ var _was_indoor := false
 
 
 func _build_tyre_walls(half: float) -> void:
+	var tmode := str(track.look.get("tyres", "full"))   # venue look: "sparse" = only on the outsides of corners, "none" = open run-off
+	if tmode == "none":
+		return
 	var spacing := 0.55
 	var base_y := 0.0 if FileAccess.file_exists(ASSETS + "props/tyre_barrier.glb") else 0.1
 	var count := int(track.length / spacing)
@@ -539,6 +545,10 @@ func _build_tyre_walls(half: float) -> void:
 			var pos := p + nr * d
 			if absf(track.query(pos)["lateral"]) < hl + 1.2:
 				continue
+			if tmode == "sparse":
+				var turn := angle_difference((track.point_at(sdist) - track.point_at(sdist - 12.0)).angle(), (track.point_at(sdist + 12.0) - track.point_at(sdist)).angle())
+				if absf(turn) < 0.35 or side != -signf(turn):
+					continue
 			var white := (i / 14) % 6 == 0
 			var col := Color(0.88, 0.88, 0.86) if white else Color(0.05, 0.05, 0.05)
 			var acol := Color(0.93, 0.10, 0.08) if (i / 9) % 2 == 0 else Color(0.97, 0.97, 0.99)   # arcade: red and white blocks
@@ -638,7 +648,8 @@ func _build_scenery() -> void:
 	leaf.albedo_color = Color(0.13, 0.28, 0.10)
 	leaf.roughness = 1.0
 	leaf.metallic_specular = 0.0
-	for i in 110:   # a few small copses; most trees are in the tree lines below (B2)
+	var no_trees := str(track.look.get("trees", "belts")) == "none"   # venue look: open airfield circuits have no tree belts
+	for i in (0 if no_trees else 110):   # a few small copses; most trees are in the tree lines below (B2)
 		var a := rng.randf() * TAU
 		var r := 1.0 + rng.randf() * 0.55
 		var pos := c + Vector2(cos(a) * (hi.x - lo.x) * 0.5 * r + cos(a) * 95.0, sin(a) * (hi.y - lo.y) * 0.5 * r + sin(a) * 95.0)
@@ -667,7 +678,7 @@ func _build_scenery() -> void:
 					Vector3(tp.x, _gy(tp), tp.y)))
 	# Tree lines (B2): rows parallel to the track with gaps, as in the drone footage (about two thirds oaks).
 	var south_y := c.y + (hi.y - lo.y) * 0.5 + 75.0
-	if not tree_meshes.is_empty():
+	if not tree_meshes.is_empty() and not no_trees:
 		for tp in TrackLook.tree_line_points(track, 21):
 			if tp.y > south_y - 22.0 and tp.x > c.x - 150.0 and tp.x < c.x + 125.0:
 				continue   # keep clear of the clubhouse, hall and workshop

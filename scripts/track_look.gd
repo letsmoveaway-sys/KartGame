@@ -54,6 +54,7 @@ uniform float tarmac_has = 0.0;
 uniform float gravel_has = 0.0;
 uniform float kerb_has = 0.0;
 uniform float tarmac_lum = 0.3;
+uniform float tarmac_light = 1.0;    // venue look: >1 = older, lighter grey tarmac (JSON look.tarmac)
 uniform float gravel_lum = 0.3;
 uniform float kerb_lum = 0.3;
 uniform float arcade = 0.0;          // 0 = photoreal (everything below unchanged), 1 = arcade style (bold flat colours)
@@ -131,7 +132,7 @@ void fragment() {
 			detail = (0.82 + 0.32 * wear_p) * (1.0 + 0.30 * grain);
 			rough = clamp(0.78 + 0.18 * wear_p - 0.15 * grain, 0.0, 1.0);
 		}
-		alb = base * detail;
+		alb = base * detail * (kind < 0.5 ? tarmac_light : 1.0);
 		if (kind < 0.5) {
 			// M1a: darker repair patches and oil stains scattered over the tarmac, as in the onboard footage
 			float pt = smoothstep(0.62, 0.74, vnoise(p * 0.35 + vec2(2.0, 8.0)) * 0.7 + vnoise(p * 1.3) * 0.3);
@@ -253,6 +254,7 @@ shader_type spatial;
 uniform float grass_has = 0.0;
 uniform float grass_lum = 0.3;
 uniform float arcade = 0.0;          // 0 = photoreal (unchanged), 1 = arcade style (two flat bright greens)
+uniform float dry = 0.0;             // 0..1 venue look: straw-coloured, sun-dried grass (open airfield circuits)
 uniform sampler2D grass_diff : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_nor : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_rough : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -289,6 +291,7 @@ void fragment() {
 	float pa = vnoise(p * 0.09 + vec2(5.0, 1.0)) * 0.6 + vnoise(p * 0.45) * 0.4;
 	c = mix(c, vec3(0.20, 0.205, 0.075), smoothstep(0.52, 0.78, pa) * 0.55);
 	c *= 0.85 + 0.3 * vnoise(p * 0.22 + vec2(11.0, 3.0));
+	c = mix(c, vec3(0.38, 0.34, 0.15) * (0.8 + 0.4 * vnoise(p * 0.3)), dry * 0.9);
 	float detail = 1.0;
 	float rough = 1.0;
 	vec3 nm = vec3(0.0, 0.0, 1.0);

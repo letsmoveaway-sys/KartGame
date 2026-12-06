@@ -1,0 +1,40 @@
+{
+ "description": "Rissington National circuit (981 m) as ordered node slices",
+ "ways_in_order": [
+  {
+   "way": 1209543886,
+   "node_index_slice": [
+    0,
+    48
+   ]
+  },
+  {
+   "way": 1209543888,
+   "node_index_slice": [
+    0,
+    26
+   ]
+  },
+  {
+   "way": 1209543886,
+   "node_index_slice": [
+    54,
+    64
+   ]
+  },
+  {
+   "way": 1209543887,
+   "node_index_slice": [
+    0,
+    25
+   ]
+  },
+  {
+   "way": 1209543886,
+   "node_index_slice": [
+    73,
+    75
+   ]
+  }
+ ]
+}
