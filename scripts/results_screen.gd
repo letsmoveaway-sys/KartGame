@@ -6,6 +6,7 @@ extends Control
 
 signal restart_pressed
 signal menu_pressed
+signal continue_pressed   # season mode: store this session and go back to the season screen
 signal replay_pressed
 signal replay_at(seconds)   # a penalty row's WATCH button: seconds into the recording
 
@@ -23,6 +24,8 @@ var _pen_n := -1
 var title: Label
 var btn_restart: Button
 var btn_menu: Button
+var btn_continue: Button
+var season_info: Dictionary = {}   # season mode: {title, points {id: pts}, by_best, scores}; empty = a plain race
 var btn_replay: Button
 
 
@@ -57,13 +60,17 @@ func _ready() -> void:
 	btn_menu.text = "MAIN MENU"
 	btn_replay = Button.new()
 	btn_replay.text = "WATCH REPLAY"
-	for b in [btn_restart, btn_replay, btn_menu]:
+	btn_continue = Button.new()
+	btn_continue.text = "CONTINUE"
+	btn_continue.visible = false
+	for b in [btn_continue, btn_restart, btn_replay, btn_menu]:
 		b.custom_minimum_size = Vector2(190, 46)
 		b.add_theme_font_size_override("font_size", 20)
 		hb.add_child(b)
 	vb.add_child(hb)
 	btn_restart.pressed.connect(func(): restart_pressed.emit())
 	btn_menu.pressed.connect(func(): menu_pressed.emit())
+	btn_continue.pressed.connect(func(): continue_pressed.emit())
 	btn_replay.pressed.connect(func(): replay_pressed.emit())
 	panel.visible = false
 	add_child(panel)
@@ -93,7 +100,8 @@ func _process(delta: float) -> void:
 			state = "panel"
 			_style_panel()
 			panel.visible = true
-			btn_restart.grab_focus()
+			_season_buttons()
+			(btn_continue if btn_continue.visible else btn_restart).grab_focus()
 		queue_redraw()
 
 
@@ -131,29 +139,55 @@ func refresh(p_rows: Array, p_arcade: bool) -> void:
 			best = minf(best, r["best"])
 		if r["player"]:
 			me = r["pos"]
-	title.text = "RACE RESULT   -   P%d of %d" % [me, rows.size()]
-	for h in ["", "", "DRIVER", "TIME", "GAP", "BEST LAP", "PENALTY"]:
+	var fs := 20 if rows.size() <= 8 else 17   # big grids shrink the rows so the panel fits a 720p window
+	title.add_theme_font_size_override("font_size", 34 if rows.size() <= 8 and season_info.is_empty() else 26)
+	var in_season := not season_info.is_empty()
+	var by_best: bool = in_season and bool(season_info.get("by_best", false))
+	var scores: bool = in_season and bool(season_info.get("scores", false))
+	title.text = ("%s   -   P%d of %d" % [season_info["title"], me, rows.size()]) if in_season else ("RACE RESULT   -   P%d of %d" % [me, rows.size()])
+	_season_buttons()
+	table.columns = 8 if scores else 7
+	var heads := ["", "", "DRIVER", "BEST LAP" if by_best else "TIME", "GAP", "" if by_best else "BEST LAP", "PENALTY"]
+	if scores:
+		heads.append("POINTS")
+	for h in heads:
 		table.add_child(_cell(h, Color(1, 1, 1, 0.55), 15))
 	for r in rows:
 		var col := Color(1.0, 0.9, 0.3) if r["player"] else Color.WHITE
-		table.add_child(_cell(str(r["pos"]), col, 20))
+		table.add_child(_cell(str(r["pos"]), col, fs))
 		var dot := ColorRect.new()
 		dot.color = r["colour"]
 		dot.custom_minimum_size = Vector2(16, 16)
 		var cc := CenterContainer.new()
 		cc.add_child(dot)
 		table.add_child(cc)
-		table.add_child(_cell(str(r["name"]), col, 20))
+		table.add_child(_cell(str(r["name"]), col, fs))
 		var fin: float = r["finish"]
-		table.add_child(_cell(fmt_time(fin) if fin >= 0.0 else "racing", col if fin >= 0.0 else Color(1, 1, 1, 0.5), 20))
-		var gap := ""
-		if fin >= 0.0:
-			gap = "" if r["pos"] == 1 else ("+%.3f" % float(r["gap"]) if float(r["gap"]) > 0.0 else "(places)")   # "(places)": quicker than the winner but dropped places
-		table.add_child(_cell(gap, col, 20))
 		var is_best: bool = r["best"] > 0.0 and absf(r["best"] - best) < 0.0005
-		table.add_child(_cell(fmt_time(r["best"]), Color(0.85, 0.5, 1.0) if is_best else col, 20))
+		if by_best:
+			table.add_child(_cell(fmt_time(r["best"]), Color(0.85, 0.5, 1.0) if is_best else col, fs))
+			var bg: float = r["gap"]
+			table.add_child(_cell(("+%.3f" % bg) if bg > 0.0 else "", col, fs))
+			table.add_child(_cell("", col, fs))
+		else:
+			table.add_child(_cell(fmt_time(fin) if fin >= 0.0 else "racing", col if fin >= 0.0 else Color(1, 1, 1, 0.5), fs))
+			var gap := ""
+			if fin >= 0.0:
+				gap = "" if r["pos"] == 1 else ("+%.3f" % float(r["gap"]) if float(r["gap"]) > 0.0 else "(places)")   # "(places)": quicker than the winner but dropped places
+			table.add_child(_cell(gap, col, fs))
+			table.add_child(_cell(fmt_time(r["best"]), Color(0.85, 0.5, 1.0) if is_best else col, fs))
 		table.add_child(_cell(_pen_text(r), Color(1.0, 0.55, 0.45), 16))
+		if scores:
+			table.add_child(_cell(str(season_info["points"].get(str(r.get("id", "")), 0)), col, fs))
 	_refresh_penalties()
+
+
+## Season mode shows CONTINUE instead of restart and main menu.
+func _season_buttons() -> void:
+	var in_season := not season_info.is_empty()
+	btn_continue.visible = in_season
+	btn_restart.visible = not in_season
+	btn_menu.visible = not in_season
 
 
 func _pen_text(r: Dictionary) -> String:
@@ -182,7 +216,7 @@ func _refresh_penalties() -> void:
 	pen_box.add_child(head)
 	var shown := 0
 	for inc in ctl.incidents:
-		if shown >= 7:
+		if shown >= (7 if rows.size() <= 8 else 3):
 			pen_box.add_child(_cell("... and %d more" % (ctl.incidents.size() - shown), Color(1, 1, 1, 0.5), 14))
 			break
 		shown += 1

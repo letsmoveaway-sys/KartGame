@@ -25,6 +25,8 @@ var kart_profile := ""
 var environment := "outdoor"
 ## Barrier distance beyond the tarmac edge, m (JSON "wall_offset"; outdoor circuits keep the global 6 m, indoor ones use about 1 m).
 var wall_offset := 6.0
+## Venue look (JSON "look"): {"dry": 0..1 straw-coloured grass, "tyres": "full"|"sparse"|"none", "trees": "belts"|"none", "lamps": true|false}.
+var look := {}
 
 
 func load_json(path: String) -> bool:
@@ -43,6 +45,7 @@ func load_json(path: String) -> bool:
 	kart_profile = str(d.get("kart_profile", ""))
 	environment = str(d.get("environment", "outdoor"))
 	wall_offset = float(d.get("wall_offset", 6.0))
+	look = d.get("look", {}) if typeof(d.get("look", {})) == TYPE_DICTIONARY else {}
 	outer_surface = str(d.get("outer_surface", "gravel"))
 	_raise_p = PackedFloat32Array()   # surface table is rebuilt lazily for the new centreline
 	_raise_n = PackedFloat32Array()

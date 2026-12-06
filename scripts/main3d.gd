@@ -12,7 +12,9 @@ const AmbientSound := preload("res://scripts/ambient_sound.gd")   # wind, chain 
 const AIVisuals := preload("res://scripts/ai_visuals.gd")   # K2: the AI opponents in the 3D world
 const RaceHud := preload("res://scripts/race_hud.gd")
 const ResultsScreen := preload("res://scripts/results_screen.gd")
+const SeasonFlow := preload("res://scripts/season_flow.gd")
 const TyreSound := preload("res://scripts/tyre_sound.gd")       # I1b: tyre squeal, surfaces, kerbs, wall hits
+const KartFx := preload("res://scripts/kart_fx.gd")
 const Style := preload("res://scripts/style.gd")   # look and feel styles: photoreal (default) and arcade (F6)
 const TrackLook := preload("res://scripts/track_look.gd")
 const GameSettings := preload("res://scripts/game_settings.gd")   # saved player settings (menu)
@@ -86,6 +88,7 @@ var crowd_arcade: Array[Color] = []
 var engine_sound = null               # EngineSound instance (M key mutes)
 var ambient_sound = null            # AmbientSound instance
 var tyre_sound = null                 # TyreSound instance (M key mutes)
+var kart_fx = null
 var start_lights: Array[MeshInstance3D] = []
 var light_on_mat: StandardMaterial3D
 var light_off_mat: StandardMaterial3D
@@ -160,6 +163,9 @@ func _ready() -> void:
 	_build_arcade_overlay()
 	engine_sound = EngineSound.new()
 	add_child(engine_sound)
+	kart_fx = KartFx.new()
+	kart_fx.game = self
+	add_child(kart_fx)
 	tyre_sound = TyreSound.new()
 	add_child(tyre_sound)
 	ambient_sound = AmbientSound.new()
@@ -243,7 +249,7 @@ void sky() {
 	env.glow_hdr_threshold = 1.2
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.96
-	env.adjustment_contrast = 1.07
+	env.adjustment_contrast = 1.13
 	var we := WorldEnvironment.new()
 	we.environment = env
 	env_ref = env
@@ -253,7 +259,7 @@ void sky() {
 	if sky_sun_dir != Vector3.ZERO:
 		sun.transform = Transform3D(Basis.looking_at(-sky_sun_dir, Vector3.UP), Vector3.ZERO)   # light comes from the HDRI's sun
 	sun.light_color = Color(1.0, 0.95, 0.86)
-	sun.light_energy = 0.55
+	sun.light_energy = 0.72
 	sun.shadow_enabled = true
 	sun.shadow_blur = 2.5   # overcast: soft, faint shadows
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -463,6 +469,10 @@ func _build_track() -> void:
 	tyre_mm = null
 	crowd_mm = null
 	WALL_OFFSET = track.wall_offset
+	grass_mat.set_shader_parameter("dry", float(track.look.get("dry", 0.0)))
+	var gc = track.look.get("grass_col", [0.38, 0.34, 0.15])
+	grass_mat.set_shader_parameter("grass_col", Vector3(float(gc[0]), float(gc[1]), float(gc[2])))
+	surface_mat.set_shader_parameter("tarmac_light", float(track.look.get("tarmac", 1.0)))
 	var indoor := IndoorVenue.is_indoor(track)
 	_build_terrain()
 	if indoor:
@@ -496,7 +506,8 @@ func _build_track() -> void:
 			sqm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_build_gantry(half, sp3, sp["heading"])
 	if not indoor:
-		_build_lamps(half)
+		if bool(track.look.get("lamps", true)):
+			_build_lamps(half)
 		_build_props(half)
 		_build_scenery()
 	if FURNITURE and not session.arena and not indoor:
@@ -522,6 +533,9 @@ var _was_indoor := false
 
 
 func _build_tyre_walls(half: float) -> void:
+	var tmode := str(track.look.get("tyres", "full"))   # venue look: "sparse" = only on the outsides of corners, "none" = open run-off
+	if tmode == "none":
+		return
 	var spacing := 0.55
 	var base_y := 0.0 if FileAccess.file_exists(ASSETS + "props/tyre_barrier.glb") else 0.1
 	var count := int(track.length / spacing)
@@ -539,6 +553,10 @@ func _build_tyre_walls(half: float) -> void:
 			var pos := p + nr * d
 			if absf(track.query(pos)["lateral"]) < hl + 1.2:
 				continue
+			if tmode == "sparse":
+				var turn := angle_difference((track.point_at(sdist) - track.point_at(sdist - 12.0)).angle(), (track.point_at(sdist + 12.0) - track.point_at(sdist)).angle())
+				if absf(turn) < 0.35 or side != -signf(turn):
+					continue
 			var white := (i / 14) % 6 == 0
 			var col := Color(0.88, 0.88, 0.86) if white else Color(0.05, 0.05, 0.05)
 			var acol := Color(0.93, 0.10, 0.08) if (i / 9) % 2 == 0 else Color(0.97, 0.97, 0.99)   # arcade: red and white blocks
@@ -638,7 +656,8 @@ func _build_scenery() -> void:
 	leaf.albedo_color = Color(0.13, 0.28, 0.10)
 	leaf.roughness = 1.0
 	leaf.metallic_specular = 0.0
-	for i in 110:   # a few small copses; most trees are in the tree lines below (B2)
+	var no_trees := str(track.look.get("trees", "belts")) == "none"   # venue look: open airfield circuits have no tree belts
+	for i in (0 if no_trees else 110):   # a few small copses; most trees are in the tree lines below (B2)
 		var a := rng.randf() * TAU
 		var r := 1.0 + rng.randf() * 0.55
 		var pos := c + Vector2(cos(a) * (hi.x - lo.x) * 0.5 * r + cos(a) * 95.0, sin(a) * (hi.y - lo.y) * 0.5 * r + sin(a) * 95.0)
@@ -667,10 +686,12 @@ func _build_scenery() -> void:
 					Vector3(tp.x, _gy(tp), tp.y)))
 	# Tree lines (B2): rows parallel to the track with gaps, as in the drone footage (about two thirds oaks).
 	var south_y := c.y + (hi.y - lo.y) * 0.5 + 75.0
-	if not tree_meshes.is_empty():
+	if not tree_meshes.is_empty() and not no_trees:
 		for tp in TrackLook.tree_line_points(track, 21):
 			if tp.y > south_y - 22.0 and tp.x > c.x - 150.0 and tp.x < c.x + 125.0:
 				continue   # keep clear of the clubhouse, hall and workshop
+			if rng.randf() < 0.32:
+				continue   # thin the tree lines: the real circuits are open, with gaps and few trees
 			var tkind := (rng.randi() % 2) if rng.randf() < 0.65 else (2 + rng.randi() % 2)
 			tkind = mini(tkind, tree_meshes.size() - 1)
 			var tsc := rng.randf_range(0.85, 1.4)
@@ -1354,10 +1375,10 @@ func _apply_style() -> void:
 			env_ref.glow_bloom = 0.04
 			env_ref.glow_hdr_threshold = 1.2
 			env_ref.adjustment_saturation = 0.96
-			env_ref.adjustment_contrast = 1.07
+			env_ref.adjustment_contrast = 1.13
 	if sun_ref:
 		sun_ref.light_color = Color(1.0, 0.93, 0.82) if arcade else Color(1.0, 0.95, 0.86)
-		sun_ref.light_energy = 1.35 if arcade else 0.55
+		sun_ref.light_energy = 1.35 if arcade else 0.72
 		sun_ref.shadow_blur = 2.5 if arcade else 1.5
 	surface_mat.set_shader_parameter("arcade", 1.0 if arcade else 0.0)
 	grass_mat.set_shader_parameter("arcade", 1.0 if arcade else 0.0)
@@ -1973,6 +1994,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k and k.pressed and not k.echo and k.physical_keycode == KEY_F7:
 		quality = (quality + 1) % 3
 		_apply_quality()
+	if k and k.pressed and not k.echo and k.physical_keycode == KEY_F12:
+		_save_screenshot()
 
 
 func _exit_tree() -> void:
@@ -2033,6 +2056,8 @@ func _process(delta: float) -> void:
 		tyre_sound.update(session, "chase" if cam_mode == 0 else "onboard")
 	if ambient_sound:
 		ambient_sound.update(kart, "chase" if cam_mode == 0 else "onboard")
+	if kart_fx:
+		kart_fx.update(kart, session.surface_id if not in_replay else 0, kart_node)
 	ai_vis.update(delta)
 	hud_acc += delta
 	if hud_acc >= 0.1:   # the debug text is rebuilt 10 times a second, not every frame
@@ -2053,6 +2078,7 @@ var ai_vis: Node3D            # AIVisuals: the opponent karts
 var race_hud: Control         # RaceHud: standings
 var penalty_hud: Control      # PenaltyHud: flags, warnings, penalties (reads session.control)
 var results_ui: Control       # ResultsScreen: chequered flag and results
+var season_flow = SeasonFlow.new()   # Season mode: next session setup, result recording (scripts/season_flow.gd)
 var _auto_finish := false     # the AI is rolling the player's kart round after the flag
 var driver_hud: Control      # DriverHud: speed, lap times, controls hint
 var speed_vignette: ColorRect # edge darkening that grows with speed
@@ -2105,6 +2131,10 @@ func _build_game_ui() -> void:
 	results_ui.game = self
 	results_ui.restart_pressed.connect(func(): menu_restart())
 	results_ui.menu_pressed.connect(func(): menu._on_main_menu())
+	results_ui.continue_pressed.connect(func():
+		season_flow.record_current(session)
+		menu._on_main_menu()
+		menu._goto("season"))
 	results_ui.replay_at.connect(func(t: float): if replay != null and replay.can_replay(): replay.begin("results", maxf(0.0, t - 5.0)))
 	results_ui.replay_pressed.connect(func(): if replay != null and replay.can_replay(): replay.begin("results"))
 	ml.add_child(results_ui)
@@ -2282,7 +2312,9 @@ func _check_finish() -> void:
 		if not session.ai_enabled and not session.arena:
 			_auto_finish = session.set_ai(true)
 	if results_ui.state == "panel":
-		results_ui.refresh(session.results(), style == 1)
+		var rr: Array = session.results()
+		results_ui.season_info = season_flow.results_info(rr)
+		results_ui.refresh(rr, style == 1)
 
 
 ## Called when the menu closes and the race carries on.
@@ -2301,7 +2333,7 @@ func _tree_tint(rng: RandomNumberGenerator) -> Color:
 		return Color(v * 1.18, v * 1.04, v * 0.70)     # yellowing
 	if r < 0.20:
 		return Color(v * 1.30, v * 0.92, v * 0.62)     # autumn brown
-	return Color(v * rng.randf_range(0.92, 1.06), v, v * rng.randf_range(0.88, 1.05))
+	return Color(v * rng.randf_range(0.92, 1.06) * 0.90, v * 0.88, v * rng.randf_range(0.88, 1.05) * 0.84)   # a little duller and darker than the cartoon green: the real circuits are open airfields with sparse, drab trees
 
 
 ## A plain shed with some life on it: roof edge, vertical cladding ribs, a window band or roller doors on the face that
@@ -2335,3 +2367,16 @@ func _dress_building(base: Vector3, size: Vector3, col: Color, kind: int) -> voi
 	_box(Vector3(3.2, 1.3, 2.2), base + Vector3(-size.x * 0.22, h + 0.65, -size.z * 0.1), rc, track_root)
 	_box(Vector3(2.4, 1.0, 2.0), base + Vector3(size.x * 0.18, h + 0.5, size.z * 0.12), rc, track_root)
 	_box(Vector3(0.35, 2.2, 0.35), base + Vector3(size.x * 0.05, h + 1.1, -size.z * 0.2), Color(0.38, 0.38, 0.40), track_root)
+
+
+## F12: saves the current picture (at the window's resolution, so a 1920x1080 window gives a 1080p still) to
+## Pictures/KartGame if that folder exists, else the game's user folder.
+func _save_screenshot() -> void:
+	var img := get_viewport().get_texture().get_image()
+	var dir := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
+	dir = dir.path_join("KartGame") if dir != "" else "user://screenshots"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var stamp := Time.get_datetime_string_from_system().replace(":", "-")
+	var path := dir.path_join("kartgame_%s_%dx%d.png" % [stamp, img.get_width(), img.get_height()])
+	if img.save_png(path) == OK:
+		print("Screenshot saved: ", path)

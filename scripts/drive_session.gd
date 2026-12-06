@@ -34,6 +34,7 @@ const TRACK_PATHS := [
 	"res://data/tracks/kart_three_sisters_junior.json",
 	"res://data/tracks/kart_three_sisters_club.json",
 	"res://data/tracks/kart_daytona_tamworth.json",
+	"res://data/tracks/kart_rissington.json",
 ]
 const PRESETS := ["forgiving", "balanced", "lively"]
 # ---- AI driving (K1). F8 hands the kart to the AI, which follows the racing line at its speed plan. ----
@@ -191,6 +192,11 @@ const AIField := preload("res://scripts/ai_field.gd")
 var field = null
 var field_cfg := {"count": 0, "level": 1, "start": 2}   # opponents 0..11, difficulty 0..3, start Front/Middle/Back
 var grid_hold := false           # true on the grid before the lights go out
+# Season mode (scripts/season_flow.gd) sets these; plain races leave them alone.
+var field_seed := 0              # nonzero = the same drivers and pace every time the field is built
+var grid_order: Array = []       # ids of the grid, pole first ("player", "ai0"...); empty = the default order
+var settle_all := false          # season sessions: a position penalty can drop a kart behind karts still on their last lap
+var rank_by_best := false        # practice and qualifying: results are ordered by best lap, not finish time
 const RaceControl := preload("res://scripts/race_control.gd")
 var control = null               # RaceControl: penalties, flags (rebuilt by reset())
 var penalty_mode := 1            # 0 off, 1 lenient, 2 Club 100 strict (RaceControl.MODE_*)
@@ -269,8 +275,10 @@ func _make_field() -> void:
 	if int(field_cfg["count"]) <= 0 or arena or track == null:
 		return
 	var f = AIField.new()
-	if f.setup(self, int(field_cfg["count"]), int(field_cfg["level"]), int(field_cfg["start"])):
+	if f.setup(self, int(field_cfg["count"]), int(field_cfg["level"]), int(field_cfg["start"]), field_seed):
 		field = f
+		if not grid_order.is_empty():
+			f.apply_grid(grid_order)
 
 
 ## Changes the opponents (count 0..11, level 0..3 Rookie..Pro, start 0..2 Front/Middle/Back) and puts everyone on the grid.
@@ -933,6 +941,23 @@ func results() -> Array:
 		r["raw_finish"] = r["finish"]
 		if r["finish"] >= 0.0:
 			r["finish"] = r["finish"] + float(pen["secs"])
+	if rank_by_best:
+		rows.sort_custom(func(x, y):
+			var bx: float = x["best"]
+			var by: float = y["best"]
+			if bx > 0.0 and by > 0.0:
+				return bx < by
+			if bx > 0.0 or by > 0.0:
+				return bx > 0.0
+			return x["progress"] > y["progress"])
+		var lead := -1.0
+		for i in rows.size():
+			rows[i]["pos"] = i + 1
+			rows[i]["laps"] = clampi(int(floor(float(rows[i]["progress"]) / L)), 0, 999)
+			if i == 0:
+				lead = rows[i]["best"]
+			rows[i]["gap"] = (rows[i]["best"] - lead) if (rows[i]["best"] > 0.0 and lead > 0.0) else -1.0
+		return rows
 	rows.sort_custom(func(x, y):
 		var fx: float = x["finish"]
 		var fy: float = y["finish"]
@@ -946,6 +971,8 @@ func results() -> Array:
 		if r["finish"] >= 0.0:
 			n_fin += 1
 	# Position penalties (taken in order of the sorted finish): move down, never past the last finisher.
+	if settle_all:
+		n_fin = rows.size()
 	for r in rows.duplicate():
 		if r["finish"] >= 0.0 and int(r["pen_pos"]) > 0:
 			var i := rows.find(r)
