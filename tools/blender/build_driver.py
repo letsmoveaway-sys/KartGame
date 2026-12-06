@@ -37,7 +37,7 @@ GLOVE  = (0.012, 0.012, 0.014)
 M_SUIT = kh.mat_livery("Livery_Suit", rough=0.85, coat=0.0)
 M_VEST = kh.mat_livery("Livery_Vest", rough=0.4, coat=0.3)
 M_HELM = kh.mat_livery("Livery_Helmet", rough=0.12, coat=1.0)
-M_VISOR = kh.mat("Visor_Iridium", (0.95, 0.38, 0.04), metal=1.0, rough=0.08)
+M_VISOR = kh.mat("Visor_Iridium", (0.06, 0.20, 0.62), metal=0.9, rough=0.06)
 M_GASKET = kh.mat("Helmet_Gasket", (0.02, 0.02, 0.02), rough=0.6)
 M_STEEL = kh.mat("Steel_Dark", (0.22, 0.22, 0.24), metal=1.0, rough=0.35)
 M_BOOT = kh.mat_livery("Livery_Boot", rough=0.5, coat=0.2)
@@ -497,12 +497,15 @@ def helmet_keep(v):
     return True
 
 
-shell = kh.ellipsoid("shell", HR, HC, M_HELM, C, segs=76, rings=44, keep=helmet_keep)
-# Shape it like a real full-face shell, not a ball: egg profile (longer and lower at the back, flatter crown), widest
-# at the ears, a jutting jaw with a narrow chin bar, a brow ridge over the visor.
-bm = bmesh.new(); bm.from_mesh(shell.data)
-for v in bm.verts:
-    x, y, z = v.co.x, v.co.y, v.co.z
+def sstep(a, b, x):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def shape_helmet(co):
+    """Shapes the head ellipsoid like a real full-face shell, not a ball: egg profile (longer and lower at the back,
+    flatter crown), widest at the ears, a jutting jaw with a narrow chin bar, a brow ridge over the visor."""
+    x, y, z = co.x, co.y, co.z
     zn = z / HR[2]
     if x < 0:
         x *= 1.10                                                   # longer at the back
@@ -519,19 +522,50 @@ for v in bm.verts:
         z -= 0.006 * t
     if x > 0.04 and -0.030 < z < 0.075:
         x += 0.006 * (1.0 - abs(z - 0.02) / 0.055)                  # brow ridge over the visor
-    v.co = (x, y, z)
+    co.x, co.y, co.z = x, y, z
+
+
+shell = kh.ellipsoid("shell", HR, HC, M_HELM, C, segs=76, rings=44, keep=helmet_keep)
+bm = bmesh.new(); bm.from_mesh(shell.data)
+for v in bm.verts:
+    shape_helmet(v.co)
 bm.to_mesh(shell.data); bm.free()
 kh.solidify(shell, 0.006)
 
 
-def eye_band(lo, hi, maxang):
-    return lambda v: v.x > 0.0 and lo < v.z < hi and abs(math.atan2(v.y, v.x)) < maxang
+def eye_strip(name, radii, loc, m, lo, hi, maxang, nu=72, nv=14):
+    """A strip of the (shaped) head surface laid out as a grid whose rim is exactly the eyeport outline, so its edges
+    are smooth: wide wrap round the sides, lower edge sweeping down towards the nose, upper edge a touch higher at the
+    front, as on a real full-face helmet."""
+    me = bpy.data.meshes.new(name)
+    bm_ = bmesh.new()
+    rows = []
+    for i in range(nu + 1):
+        ang = maxang * (2.0 * i / nu - 1.0)
+        f = sstep(0.0, 0.14, radii[0] * math.cos(ang))
+        zl = lo + 0.030 * (1.0 - f)
+        zh = hi + 0.008 * f
+        col = []
+        for j in range(nv + 1):
+            z = zl + (zh - zl) * j / nv
+            c_ = math.sqrt(max(0.0, 1.0 - (z / radii[2]) ** 2))
+            co = Vector((radii[0] * math.cos(ang) * c_, radii[1] * math.sin(ang) * c_, z))
+            shape_helmet(co)
+            col.append(bm_.verts.new(co))
+        rows.append(col)
+    for i in range(nu):
+        for j in range(nv):
+            bm_.faces.new((rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]))
+    bm_.to_mesh(me); bm_.free()
+    o = kh.new_obj(name, me, C, m)
+    o.location = loc
+    kh.smooth(o, 60)
+    return o
 
 
-gasket = kh.ellipsoid("gasket", (HR[0] + 0.012, HR[1] + 0.010, HR[2] + 0.008), HC, M_GASKET, C, segs=64, rings=36,
-                      keep=eye_band(-0.052, 0.058, 1.12))                  # dark rubber frame round the eyeport
-visor = kh.ellipsoid("visor", (HR[0] + 0.017, HR[1] + 0.015, HR[2] + 0.014), HC + Vector((0, 0, 0.002)), M_VISOR, C,
-                     segs=64, rings=36, keep=eye_band(-0.044, 0.052, 1.02))
+gasket = eye_strip("gasket", (HR[0] + 0.007, HR[1] + 0.006, HR[2] + 0.005), HC, M_GASKET, -0.060, 0.062, 1.34)  # rubber frame
+visor = eye_strip("visor", (HR[0] + 0.013, HR[1] + 0.011, HR[2] + 0.010), HC + Vector((0, 0, 0.002)), M_VISOR,
+                  -0.052, 0.054, 1.24)                                                                     # tinted shield
 parts = [shell, gasket, visor]
 for s in (1, -1):                                               # visor pivots
     parts.append(kh.cyl("pivot", 0.024, 0.010, HC + Vector((0.025, s * (HR[1] * 1.06 + 0.002), 0.012)), M_STEEL, C, verts=20))
@@ -539,44 +573,52 @@ neck_roll = kh.lathe("neck_roll", [(0.085, -0.004), (0.098, 0.0), (0.100, 0.012)
 neck_roll.location = HC + Vector((-0.01, 0, -0.112))
 neck_roll.scale = (1.2, 1.0, 1.0)
 parts.append(neck_roll)
-# details: chin vent, top vent, rear spoiler, visor screws, black eyeport lip
-parts.append(kh.rbox("chin_vent", (0.020, 0.058, 0.026), HC + Vector((HR[0] + 0.036, 0, -0.082)), M_VENT, C, bevel=0.006,
-                     rot=(0, math.radians(-14), 0)))
+# details sat on the shaped shell (surf() finds the surface point and tilt for a direction from the head centre)
+def surf(ux, uy, uz, push=0.0):
+    d_ = Vector((ux, uy, uz)).normalized()
+    co = Vector((d_.x * HR[0], d_.y * HR[1], d_.z * HR[2]))
+    shape_helmet(co)
+    n_ = Vector((d_.x / HR[0], d_.y / HR[1], d_.z / HR[2])).normalized()
+    return HC + co + n_ * push, math.atan2(n_.x, n_.z)
+
+
+pt, pit = surf(1.0, 0.0, -0.72, 0.003)
+parts.append(kh.rbox("chin_vent", (0.020, 0.058, 0.026), pt, M_VENT, C, bevel=0.006, rot=(0, pit, 0)))
 for s_ in (1, -1):
-    parts.append(kh.rbox("top_vent", (0.060, 0.016, 0.008), HC + Vector((0.035, s_ * 0.026, HR[2] - 0.006)), M_VENT, C,
-                         bevel=0.003, rot=(0, math.radians(-12), 0)))
-parts.append(kh.rbox("spoiler", (0.050, 0.150, 0.008), HC + Vector((-HR[0] + 0.014, 0, 0.010)), M_VENT, C, bevel=0.003,
-                     rot=(0, math.radians(-35), 0)))
+    pt, pit = surf(0.32, s_ * 0.20, 1.0, 0.0)
+    parts.append(kh.rbox("top_vent", (0.060, 0.016, 0.008), pt, M_VENT, C, bevel=0.003, rot=(0, pit, 0)))
+pt, pit = surf(-1.0, 0.0, 0.30, 0.0)
+parts.append(kh.rbox("spoiler", (0.050, 0.150, 0.008), pt, M_VENT, C, bevel=0.003, rot=(0, pit, 0)))
 for s_ in (1, -1):
     parts.append(kh.cyl("screw", 0.008, 0.008, HC + Vector((0.025, s_ * (HR[1] * 1.06 + 0.010), 0.012)), M_VENT, C, verts=8))
-    parts.append(kh.rbox("cheek_vent", (0.026, 0.010, 0.010), HC + Vector((0.075, s_ * 0.050, -0.092)), M_VENT, C, bevel=0.003))
+    pt, pit = surf(0.55, s_ * 0.80, -0.62, 0.002)
+    parts.append(kh.rbox("cheek_vent", (0.026, 0.010, 0.010), pt, M_VENT, C, bevel=0.003))
 helmet = kh.join(parts, "Helmet")
 
 
 def helmet_paint(p, n, mat=""):
-    """White shell, red racing stripe over the top (white-edged, black inside), red swoosh along each side that
-    sweeps up to the visor, black chin bar and a red band round the neck edge."""
+    """Glossy white shell like the reference photo, with thin red accents (centre stripe over the crown, a slim side
+    swoosh sweeping up to the visor, a red line above the black trim) and black plastic round the lower edge. Edges
+    are blended over about 1.5 mm so they stay clean at any viewing distance."""
     if mat != "Livery_Helmet":
         return (0.02, 0.02, 0.02)
+    WH, RD, BK = (0.90, 0.90, 0.92), (0.62, 0.015, 0.02), (0.03, 0.03, 0.035)
     r = p - HC
     ay = abs(r.y)
-    if ay < 0.030 and r.z > 0.02:
-        return (0.62, 0.015, 0.02)                              # centre stripe, front to back over the crown
-    if r.x > 0.04 and r.z < -0.055:
-        return (0.03, 0.03, 0.035)                              # black chin bar
-    if r.z < -0.108:
-        return (0.03, 0.03, 0.035)                              # black plastic trim at the lower edge
-    if r.z < -0.098:
-        return (0.62, 0.015, 0.02)                              # red band above it
-    if ay > 0.06:                                               # side swoosh: a band that climbs towards the front
-        c = -0.035 + 0.30 * (r.x + 0.15)
-        d = r.z - c
-        if -0.022 < d < 0.022 and r.x > -0.14:
-            return (0.62, 0.015, 0.02)
-    return (0.88, 0.88, 0.90)
+    sm = lambda d: sstep(-0.0015, 0.0015, d)                       # 0 outside, 1 inside, soft over ~3 mm
+
+    def mix(a_, b_, t):
+        return tuple(a_[i] * (1.0 - t) + b_[i] * t for i in range(3))
+    c = WH
+    c = mix(c, RD, sm(0.013 - ay) * sm(r.z - 0.03))                 # centre stripe over the crown
+    d = r.z - (-0.035 + 0.30 * (r.x + 0.15))                        # side swoosh
+    c = mix(c, RD, sm(0.011 - abs(d)) * sm(ay - 0.06) * sm(r.x + 0.14))
+    c = mix(c, RD, sm(0.004 - abs(r.z + 0.098)))   # thin red line
+    c = mix(c, BK, sm(-0.106 - r.z))                                # black plastic lower edge
+    return c
 
 
-texturise(helmet, helmet_paint, 1024, "helmet")
+texturise(helmet, helmet_paint, 2048, "helmet")
 
 # ------------------------------------------------------------------ eye point for the driver's-eye camera
 eye = bpy.data.objects.new("EyePoint", None)
