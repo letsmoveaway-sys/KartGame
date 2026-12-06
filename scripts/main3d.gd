@@ -464,6 +464,8 @@ func _build_track() -> void:
 	crowd_mm = null
 	WALL_OFFSET = track.wall_offset
 	grass_mat.set_shader_parameter("dry", float(track.look.get("dry", 0.0)))
+	var gc = track.look.get("grass_col", [0.38, 0.34, 0.15])
+	grass_mat.set_shader_parameter("grass_col", Vector3(float(gc[0]), float(gc[1]), float(gc[2])))
 	surface_mat.set_shader_parameter("tarmac_light", float(track.look.get("tarmac", 1.0)))
 	var indoor := IndoorVenue.is_indoor(track)
 	_build_terrain()

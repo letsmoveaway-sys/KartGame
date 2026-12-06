@@ -254,6 +254,7 @@ shader_type spatial;
 uniform float grass_has = 0.0;
 uniform float grass_lum = 0.3;
 uniform float arcade = 0.0;          // 0 = photoreal (unchanged), 1 = arcade style (two flat bright greens)
+uniform vec3 grass_col = vec3(0.38, 0.34, 0.15);   // venue look: colour the "dry" weight blends toward (default straw)
 uniform float dry = 0.0;             // 0..1 venue look: straw-coloured, sun-dried grass (open airfield circuits)
 uniform sampler2D grass_diff : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_nor : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -291,7 +292,7 @@ void fragment() {
 	float pa = vnoise(p * 0.09 + vec2(5.0, 1.0)) * 0.6 + vnoise(p * 0.45) * 0.4;
 	c = mix(c, vec3(0.20, 0.205, 0.075), smoothstep(0.52, 0.78, pa) * 0.55);
 	c *= 0.85 + 0.3 * vnoise(p * 0.22 + vec2(11.0, 3.0));
-	c = mix(c, vec3(0.38, 0.34, 0.15) * (0.8 + 0.4 * vnoise(p * 0.3)), dry * 0.9);
+	c = mix(c, grass_col * (0.8 + 0.4 * vnoise(p * 0.3)), dry * 0.9);
 	float detail = 1.0;
 	float rough = 1.0;
 	vec3 nm = vec3(0.0, 0.0, 1.0);
