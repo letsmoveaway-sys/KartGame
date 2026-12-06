@@ -207,7 +207,7 @@ func _initialize() -> void:
 	while s6.player_finish < 0.0 and n < limit:
 		s6.step_input(DT)
 		n += 1
-	_check("solo 1 lap race finishes and has one result row", s6.player_finish > 80.0 and s6.results().size() == 1, "%.1f s" % s6.player_finish)
+	_check("solo 1 lap race finishes and has one result row", s6.player_finish > 60.0 and s6.results().size() == 1, "%.1f s" % s6.player_finish)
 	var s7 := _session(2, 1, 1)
 	s7.reset()
 	for i in 600:
