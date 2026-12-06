@@ -22,6 +22,8 @@ const SQUEAL_LEVEL := 0.22
 const SQUEAL_TONE := 0.10          # share of pure tone in the squeal (was 0.5: sounded like a whistle); the rest is band-passed scrub noise
 const SURFACE_LEVEL := [0.05, 0.05, 0.05, 0.05, 0.22, 0.12]       # bed level by surface (tarmac, kerb, raised, run-off, gravel, grass)
 const SURFACE_CUT := [0.55, 0.45, 0.40, 0.45, 0.30, 0.15]         # noise brightness 0..1 (higher = brighter)
+const LOCK_LEVEL := 0.30           # brake lock-up scrub: steady, bright rubber drag
+const SPIN_LEVEL := 0.28           # wheelspin: lower, rougher growl that chatters at the wheel rotation rate
 const RUMBLE_LEVEL := 0.35
 const RUMBLE_HZ_PER_MS := 3.0      # kerb rumble rate: Hz per m/s of speed
 const IMPACT_LEVEL := 0.9
@@ -37,6 +39,11 @@ var _rng := RandomNumberGenerator.new()
 var _squeal := 0.0
 var _bed := 0.0
 var _rumble := 0.0
+var _lock := 0.0
+var _spin := 0.0
+var _bp3 := 0.0
+var _bp4 := 0.0
+var _phase_wh := 0.0
 var _scrape := 0.0
 var _thump := 0.0            # impact envelope
 var _thump_hard := false
@@ -89,6 +96,8 @@ func params_from(s) -> Dictionary:
 		"surface": s.surface_id,
 		"rumble": s.rumble,
 		"scrape": s.wall_scrape if s.wall_contact else 0.0,
+		"spin": s.kart.wheelspin,
+		"lock": s.kart.wheel_lock,
 		"impact": 0.0,
 		"hard": s.last_impact_hard,
 		"kerb_hit": 0.0,
@@ -116,6 +125,8 @@ func render(frames: int, p: Dictionary, view := "onboard") -> PackedVector2Array
 	var bed_t: float = SURFACE_LEVEL[surf] * (0.2 + 0.8 * sf)
 	var rb_t: float = float(p.get("rumble", 0.0)) * RUMBLE_LEVEL
 	var sc_t: float = clampf(float(p.get("scrape", 0.0)) / 8.0, 0.0, 1.0) * SCRAPE_LEVEL
+	var lock_t: float = clampf(float(p.get("lock", 0.0)), 0.0, 1.0) * LOCK_LEVEL * clampf(speed / 4.0, 0.0, 1.0)
+	var spin_t: float = clampf(float(p.get("spin", 0.0)), 0.0, 1.0) * SPIN_LEVEL
 	var impact: float = p.get("impact", 0.0)
 	if impact > 0.0:
 		_thump = 1.0
@@ -131,8 +142,12 @@ func render(frames: int, p: Dictionary, view := "onboard") -> PackedVector2Array
 		_bed += (bed_t - _bed) * k
 		_rumble += (rb_t - _rumble) * k
 		_scrape += (sc_t - _scrape) * k
+		_lock += (lock_t - _lock) * k
+		_spin += (spin_t - _spin) * k
 		var white := _rng.randf() * 2.0 - 1.0
 		var s := 0.0
+		_phase_wh += (speed / 0.14 + 30.0) * dt     # wheel rotation (rad)
+		_phase_wh -= floorf(_phase_wh / TAU) * TAU
 		# Squeal: mostly band-passed scrub noise (rough, like rubber on tarmac) with a faint, wandering tone.
 		if _squeal > 0.001:
 			_bp_lo += (white - _bp_lo) * 0.30
@@ -144,6 +159,17 @@ func render(frames: int, p: Dictionary, view := "onboard") -> PackedVector2Array
 			_phase_sq -= floorf(_phase_sq)
 			var tone := sin(_phase_sq * TAU) + 0.5 * sin(_phase_sq * TAU * 2.0 + 0.4)
 			s += (tone * SQUEAL_TONE + band * (1.0 - SQUEAL_TONE)) * _squeal * SQUEAL_LEVEL
+		# Brake lock-up: the rear tyres drag along the ground, a steady bright scrub with a slow shudder.
+		if _lock > 0.001:
+			_bp3 += (white - _bp3) * 0.35
+			_bp4 += (white - _bp4) * 0.08
+			var sh := 0.75 + 0.25 * sin(_phase_wh * 0.35)
+			s += (_bp3 - _bp4) * 2.2 * _lock * sh
+		# Wheelspin: lower, rougher growl whose loudness chatters at the wheel rotation rate (speed / wheel radius).
+		if _spin > 0.001:
+			_bp3 += (white - _bp3) * 0.15
+			_bp4 += (white - _bp4) * 0.03
+			s += (_bp3 - _bp4) * 3.0 * _spin * (0.65 + 0.35 * sin(_phase_wh))
 		# Surface bed: low-passed noise whose brightness depends on the surface.
 		_lp_bed += (white - _lp_bed) * cut
 		s += _lp_bed * _bed

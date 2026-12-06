@@ -33,3 +33,6 @@ KartGame-elevation-update/
 *.translation
 shots/
 reference/m1a/
+sound_clips/
+reference/audio/
+sound_record_results.txt

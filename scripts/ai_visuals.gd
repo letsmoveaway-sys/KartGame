@@ -191,6 +191,19 @@ func update(delta: float) -> void:
 	for j in mini(MAX_VOICES, ranked.size()):
 		if ranked[j][0] < VOICE_RANGE * VOICE_RANGE:
 			voiced[ranked[j][1]] = true
+	if game.ambient_sound != null:
+		var nd := 999.0
+		var cl := 0.0
+		var pk: KartPhysics = game.session.kart
+		for rr in rigs:
+			var ok: KartPhysics = rr["ai"].kart
+			var rel := ok.position - pk.position
+			var dd := rel.length()
+			if dd < nd:
+				nd = dd
+				cl = -(ok.velocity - pk.velocity).dot(rel / maxf(dd, 0.01))
+		game.ambient_sound.near_dist = nd
+		game.ambient_sound.near_closing = cl
 	var ri := -1
 	for r in rigs:
 		ri += 1

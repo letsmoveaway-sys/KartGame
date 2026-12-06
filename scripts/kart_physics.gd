@@ -176,6 +176,8 @@ var rpm := 0.0
 var slip_front := 0.0
 var slip_rear := 0.0
 var speed := 0.0
+var wheelspin := 0.0     # 0..1 how far the drive force asked of the rear tyres exceeds their grip (sound only, does not change the physics)
+var wheel_lock := 0.0    # 0..1 same for the brake: the rear wheels locking up
 var rear_util := 0.0     # smoothed fraction of rear grip used for cornering, 0..1
 var ax_body := 0.0       # smoothed longitudinal acceleration, m/s^2 (drives weight transfer)
 var ay_body := 0.0       # smoothed lateral acceleration, m/s^2, positive to the right (drives lateral transfer)
@@ -304,6 +306,14 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 	var f_rear := rear_tyre.forces(slip_rear, fz_rear, fx_request, surface_mu * mu_rear_scale * grip_rear)
 	front_tyre.update_state(dt, f_front, slip_front, speed)
 	rear_tyre.update_state(dt, f_rear, slip_rear, speed)
+
+	# Sound feedback: how much of the requested longitudinal force the rear tyres could not deliver.
+	var fmax_rear := maxf(rear_tyre.mu * surface_mu * mu_rear_scale * fz_rear, 1.0)
+	var unmet := clampf((absf(fx_request) - absf(f_rear.x)) / (0.25 * fmax_rear), 0.0, 1.0) * clampf(absf(vx) / 1.5, 0.0, 1.0)
+	var spin_t := unmet if fx_request > 0.0 and throttle > 0.3 else 0.0
+	var lock_t := unmet if fx_request < 0.0 and brake > 0.3 else 0.0
+	wheelspin += (spin_t - wheelspin) * (1.0 - exp(-dt / 0.06))
+	wheel_lock += (lock_t - wheel_lock) * (1.0 - exp(-dt / 0.06))
 
 	var util_now := clampf(absf(f_rear.y) / maxf(rear_tyre.mu * surface_mu * mu_rear_scale * fz_rear, 1.0), 0.0, 1.0)
 	rear_util += (util_now - rear_util) * (1.0 - exp(-dt / (2.0 * wt_tau)))
