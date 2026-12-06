@@ -351,9 +351,9 @@ for k in range(25):
     a = 2 * math.pi * k / 24
     ring.append(T(0.405 - 0.022 * abs(math.sin(a)) ** 0.7, 0.108 * math.sin(a), 0.085 * math.cos(a) - 0.004))
 brace = [kh.tube("brace_ring", ring, 0.021, M_BRACE, C, res=10, bevel_res=2)]
-brace.append(kh.ellipsoid("brace_front", (0.052, 0.074, 0.034), T(0.375, 0, 0.098), M_BRACE_R, C, segs=20, rings=10,
+brace.append(kh.ellipsoid("brace_front", (0.040, 0.066, 0.020), T(0.380, 0, 0.090), M_BRACE, C, segs=20, rings=10,
                           rot=Euler((0, math.radians(-22), 0))))
-brace.append(kh.ellipsoid("brace_back", (0.050, 0.070, 0.030), T(0.385, 0, -0.092), M_BRACE_R, C, segs=20, rings=10,
+brace.append(kh.ellipsoid("brace_back", (0.040, 0.066, 0.022), T(0.388, 0, -0.088), M_BRACE, C, segs=20, rings=10,
                           rot=Euler((0, math.radians(-22), 0))))
 for s_ in (1, -1):
     brace.append(kh.ellipsoid("brace_side", (0.040, 0.030, 0.034), T(0.385, s_ * 0.112, 0.0), M_BRACE, C, segs=14, rings=8))

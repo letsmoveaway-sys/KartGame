@@ -110,3 +110,9 @@ Re-ran everything after the realism and frame-rate work. All suites pass (physic
 - [x] HUD flag banner (black and white, black), warning strip, feed of all penalties; results screen PENALTY column and RACE CONTROL list; each row has WATCH to open the replay 5 s before the incident. Test: run_penalties.bat (36 checks)
 - [ ] Yellow flags with no overtaking, spins under yellow, cutting the circuit, blue flags, AI jump starts and AI that respects flags (Opus for the AI side)
 - [ ] Check the Junior regulations when Club 100 publishes them (the page said "coming soon"); tune thresholds with Oli driving (Dan)
+
+## Overnight verification (2026-12-06, Sonnet)
+- [x] Every headless suite re-run on current main (physics 41, contact 79, input 57, sound 26, style 39, menu, polish 16, AI, AI craft 11, K1 29, replay 17, penalties 36, tracks, kart profiles). Fixes: the solo-race time bound in ai_test (lap now faster than 80 s); `godot --headless --import` is needed once after a pull that adds a class_name script (IndoorVenue), or tests fail to parse.
+- [x] Real windowed launches (tools/real_run.gd, finish_run.gd, nose_shots.gd): all 9 tracks load and race with 5 AI karts, pause menu, replay and Esc back work; a 2-lap race reaches the flag, results table, results-screen replay and back to the results.
+- [x] Look vs the Club 100 onboard frames (reference/m1a): tarmac darker and less blue, trees thinned by a third and duller. Still different from the real thing: real run-off is open airfield with few trees, wide striped kerbs, dramatic coloured sky; our sky is flat grey; the nose cam sees more kart body than the real GoPro.
+- Known: frame rate numbers are noisy while other threads run Godot (balanced 25-36 fps, light 37-45, full 18-19 in a 12-kart race measured at night); the results panel shows its buttons for one frame before the table fills in; Daytona D-Max tops out near 59 mph against 70 quoted (kart_profile_test) and TeamSport petrol 39 against 45.

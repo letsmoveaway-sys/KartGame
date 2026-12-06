@@ -22,7 +22,7 @@ const RUNOFF_WIDTH := 1.4        # painted run-off beyond the kerb on corner out
 const STEP := 1.0                # resampling step of the surface meshes along the lap, m
 
 # Vertex colour: rgb = base tint, alpha = surface kind (the shader decodes round(alpha * 5)).
-const C_TARMAC := Color(0.105, 0.105, 0.11, 0.0)        # 0 tarmac
+const C_TARMAC := Color(0.088, 0.088, 0.088, 0.0)        # 0 tarmac
 const C_KERB_FLAT := Color(0.84, 0.84, 0.82, 0.2)       # 1 flat concrete kerb
 const C_KERB_RED := Color(0.72, 0.72, 0.70, 0.4)        # 2 raised apex kerb (with rumble ribs)
 const C_KERB_WHITE := Color(0.86, 0.86, 0.84, 0.4)

@@ -682,6 +682,8 @@ func _build_scenery() -> void:
 		for tp in TrackLook.tree_line_points(track, 21):
 			if tp.y > south_y - 22.0 and tp.x > c.x - 150.0 and tp.x < c.x + 125.0:
 				continue   # keep clear of the clubhouse, hall and workshop
+			if rng.randf() < 0.32:
+				continue   # thin the tree lines: the real circuits are open, with gaps and few trees
 			var tkind := (rng.randi() % 2) if rng.randf() < 0.65 else (2 + rng.randi() % 2)
 			tkind = mini(tkind, tree_meshes.size() - 1)
 			var tsc := rng.randf_range(0.85, 1.4)
@@ -2312,7 +2314,7 @@ func _tree_tint(rng: RandomNumberGenerator) -> Color:
 		return Color(v * 1.18, v * 1.04, v * 0.70)     # yellowing
 	if r < 0.20:
 		return Color(v * 1.30, v * 0.92, v * 0.62)     # autumn brown
-	return Color(v * rng.randf_range(0.92, 1.06), v, v * rng.randf_range(0.88, 1.05))
+	return Color(v * rng.randf_range(0.92, 1.06) * 0.90, v * 0.88, v * rng.randf_range(0.88, 1.05) * 0.84)   # a little duller and darker than the cartoon green: the real circuits are open airfields with sparse, drab trees
 
 
 ## A plain shed with some life on it: roof edge, vertical cladding ribs, a window band or roller doors on the face that
