@@ -192,18 +192,19 @@ func _initialize() -> void:
 	root.add_child(node)
 	await process_frame
 	await process_frame
+	var base_sun: float = node.sun_ref.light_energy
 	node.menu_set_weather(2, 0, 0)
 	for i in 30:
 		await process_frame
 	_check("scene runs in the wet", node.session.weather.mode == 2 and node.weather_fx != null)
-	_check("rain on, sky rain, sun dim", node.weather_fx._rain.emitting and node.sun_ref.light_energy < 0.3, str(node.sun_ref.light_energy))
+	_check("rain on, sky rain, sun dim", node.weather_fx._rain.emitting and node.sun_ref.light_energy < base_sun and not node.sun_ref.shadow_enabled, str(node.sun_ref.light_energy))
 	node.menu_set_weather(2, 1, 0)
 	for i in 5:
 		await process_frame
-	_check("sunny sky over a wet track works", node.sun_ref.light_energy > 1.0 and node.sky_ref.sky_material == node.weather_fx._sunny_mat)
+	_check("sunny sky over a wet track works", node.sun_ref.light_energy > base_sun * 1.5 and node.sky_ref.sky_material == node.weather_fx._sunny_mat)
 	node.menu_set_weather(0, 0, 0)
 	for i in 5:
 		await process_frame
-	_check("back to dry: rain off, the normal sun back", not node.weather_fx._rain.emitting and node.sun_ref.light_energy < 0.7 and node.sun_ref.shadow_enabled, str(node.sun_ref.light_energy))
+	_check("back to dry: rain off, the normal sun back", not node.weather_fx._rain.emitting and absf(node.sun_ref.light_energy - base_sun) < 0.01 and node.sun_ref.shadow_enabled, str(node.sun_ref.light_energy))
 	print("== %d checks, %d failed ==" % [checks, fails])
 	quit(1 if fails > 0 else 0)
