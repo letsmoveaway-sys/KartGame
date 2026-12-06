@@ -8,6 +8,7 @@ extends Node3D
 const Glb := preload("res://scripts/glb_loader.gd")   # Blender .glb loader
 const DriverRig := preload("res://scripts/driver_rig.gd")   # driver lean, head turn and arm IK (A5)
 const EngineSound := preload("res://scripts/engine_sound.gd")   # I1: synthesised two-stroke engine sound
+const GameSfx := preload("res://scripts/game_sfx.gd")           # collisions, flags, crowd, rain, reverb, menu clicks
 const AmbientSound := preload("res://scripts/ambient_sound.gd")   # wind, chain whine, clutch clunk
 const AIVisuals := preload("res://scripts/ai_visuals.gd")   # K2: the AI opponents in the 3D world
 const RaceHud := preload("res://scripts/race_hud.gd")
@@ -84,6 +85,7 @@ var crowd_mi: MultiMeshInstance3D
 var crowd_photo: Array[Color] = []
 var crowd_arcade: Array[Color] = []
 var engine_sound = null               # EngineSound instance (M key mutes)
+var game_sfx = null                  # GameSfx instance
 var ambient_sound = null            # AmbientSound instance
 var tyre_sound = null                 # TyreSound instance (M key mutes)
 var start_lights: Array[MeshInstance3D] = []
@@ -164,6 +166,9 @@ func _ready() -> void:
 	add_child(tyre_sound)
 	ambient_sound = AmbientSound.new()
 	add_child(ambient_sound)
+	game_sfx = GameSfx.new()
+	game_sfx.game = self
+	add_child(game_sfx)
 	ai_vis = AIVisuals.new()
 	ai_vis.game = self
 	add_child(ai_vis)
@@ -2033,6 +2038,8 @@ func _process(delta: float) -> void:
 		tyre_sound.update(session, "chase" if cam_mode == 0 else "onboard")
 	if ambient_sound:
 		ambient_sound.update(kart, "chase" if cam_mode == 0 else "onboard")
+	if game_sfx:
+		game_sfx.update(delta)
 	ai_vis.update(delta)
 	hud_acc += delta
 	if hud_acc >= 0.1:   # the debug text is rebuilt 10 times a second, not every frame
@@ -2229,13 +2236,17 @@ func menu_apply_mix() -> void:
 		tyre_sound.volume = 0.5 * float(v["vol_tyres"]) / 10.0
 	if ambient_sound:
 		ambient_sound.volume = float(v["vol_wind"]) / 10.0
+	if game_sfx:
+		game_sfx.volume = float(v["vol_effects"]) / 10.0
+		game_sfx.start_beeps = bool(v["start_beeps"])
 
 
 func menu_set_mute(muted: bool) -> void:
-	for snd in [engine_sound, tyre_sound, ambient_sound]:
+	for snd in [engine_sound, tyre_sound, ambient_sound, game_sfx]:
 		if snd:
 			snd.muted = muted
-			snd.player.stream_paused = muted
+			if snd.get("player") != null:
+				snd.player.stream_paused = muted
 
 
 func menu_start_race() -> void:

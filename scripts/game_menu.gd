@@ -5,6 +5,7 @@ extends CanvasLayer
 ## The colours follow the Look setting, so the menu suits both the photoreal and the arcade game.
 ## It only calls a few methods on main3d (menu_* at the bottom of main3d.gd) and never touches the physics itself.
 
+const GameSfx := preload("res://scripts/game_sfx.gd")
 const Settings := preload("res://scripts/game_settings.gd")
 const TrackMap := preload("res://scripts/track_map.gd")
 
@@ -275,11 +276,18 @@ func _show_screen() -> void:
 		_scroll_to_top.call_deferred()   # the key list reads from the top, not from the Back button
 
 
+func _ui(name: String) -> void:
+	if bool(Settings.values["ui_sounds"]) and is_inside_tree() and visible:
+		GameSfx.ui(get_tree(), name)
+
+
 func _btn(text: String, cb: Callable, focus_first := false) -> Button:
 	var b := Button.new()
 	b.text = text
 	_style_button(b)
 	b.pressed.connect(cb)
+	b.pressed.connect(_ui.bind("ui_select"))
+	b.focus_entered.connect(_ui.bind("ui_move"))
 	content.add_child(b)
 	if focus_first or _first_focus == null:
 		_first_focus = b
@@ -403,9 +411,14 @@ func _apply(key: String, i: int) -> void:
 		"volume":
 			Settings.values["volume"] = i
 			Settings.apply_system(game.get_tree())
-		"vol_engine", "vol_tyres", "vol_wind":
+		"vol_engine", "vol_tyres", "vol_wind", "vol_effects":
 			Settings.values[key] = i
 			game.menu_apply_mix()
+		"start_beeps":
+			Settings.values["start_beeps"] = i == 1
+			game.menu_apply_mix()
+		"ui_sounds":
+			Settings.values["ui_sounds"] = i == 1
 		"sound":
 			Settings.values["muted"] = i == 1
 			game.menu_set_mute(i == 1)
@@ -460,6 +473,9 @@ func _screen_settings() -> void:
 	_selector("  Engine", ["0","1","2","3","4","5","6","7","8","9","10"], int(Settings.values["vol_engine"]), "vol_engine")
 	_selector("  Tyres and surfaces", ["0","1","2","3","4","5","6","7","8","9","10"], int(Settings.values["vol_tyres"]), "vol_tyres")
 	_selector("  Wind and drivetrain", ["0","1","2","3","4","5","6","7","8","9","10"], int(Settings.values["vol_wind"]), "vol_wind")
+	_selector("  Collisions and crowd", ["0","1","2","3","4","5","6","7","8","9","10"], int(Settings.values["vol_effects"]), "vol_effects")
+	_selector("  Start light beeps", ["Off", "On"], 1 if Settings.values["start_beeps"] else 0, "start_beeps")
+	_selector("  Menu sounds", ["Off", "On"], 1 if Settings.values["ui_sounds"] else 0, "ui_sounds")
 	_selector("Sound", ["On", "Muted"], 1 if Settings.values["muted"] else 0, "sound")
 	_selector("Display", ["Windowed", "Fullscreen"], 1 if Settings.values["fullscreen"] else 0, "display")
 	_selector("VSync", ["Off", "On"], 1 if Settings.values["vsync"] else 0, "vsync")
@@ -523,6 +539,7 @@ func _selector(label: String, options: Array, index: int, key: String) -> void:
 			set_i.call(1)
 			row.accept_event())
 	row.focus_entered.connect(func():
+		_ui("ui_move")
 		row.add_theme_stylebox_override("panel", focused)
 		name_l.add_theme_color_override("font_color", pal["text"])
 		_update_side(key))

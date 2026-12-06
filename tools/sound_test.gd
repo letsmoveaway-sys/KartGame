@@ -241,6 +241,8 @@ class _FakeKart:
 	var clutch_rpm := 7000.0
 	var wheel_radius := 0.14
 	var overall_ratio := 6.5
+	var tuck := 0.0
+	var draft := 0.0
 
 
 ## One second of tyre sound for the given parameters, warmed up so the smoothed levels have settled.

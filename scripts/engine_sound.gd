@@ -32,6 +32,108 @@ var _phase := 0.0            # crank phase, 0..1
 ## Engine kind from the kart profile: "two_stroke" (the fitted Rotax sound), "four_stroke" (fires every second turn, so
 ## half the pulse rate and a duller bark) or "electric" (a motor whine that rises with revs, no exhaust).
 var kind := "two_stroke"
+
+# ---- Sampled engine (optional). tools/build_engine_bank.py cuts a real onboard recording into one-pulse "grains" tagged with
+# rpm and on/off throttle; the engine is rebuilt at any rpm by laying grains at the right spacing (pitch-synchronous overlap-add).
+# Used for the two-stroke when local_audio/engine_bank.* exists (the real recordings are not in git); otherwise the code-built
+# synth below runs, so a fresh checkout still has sound.
+const BANK_PATH := "res://local_audio/engine_bank"
+const BANK_DELAY := 512            # samples of latency so a grain's first half can start before the pulse
+const RING := 8192
+static var bank_checked := false
+static var bank_samples := PackedFloat32Array()
+static var bank_len := PackedInt32Array()
+static var bank_tl := PackedInt32Array()
+static var bank_off := PackedInt32Array()
+static var bank_by_class: Array = [[], []]      # per class: Array of [rpm, grain index] sorted by rpm
+var use_bank := true
+var _ring := PackedFloat32Array()
+var _rd := 0
+var _bank_lp := 0.0
+
+
+static func load_bank(path := BANK_PATH) -> bool:
+	bank_checked = true
+	bank_by_class = [[], []]
+	bank_samples = PackedFloat32Array()
+	if not (FileAccess.file_exists(path + ".json") and FileAccess.file_exists(path + ".bin")):
+		return false
+	var meta = JSON.parse_string(FileAccess.get_file_as_string(path + ".json"))
+	if typeof(meta) != TYPE_DICTIONARY:
+		return false
+	var f := FileAccess.open(path + ".bin", FileAccess.READ)
+	bank_samples = f.get_buffer(f.get_length()).to_float32_array()
+	var rows: Array = meta["grains"]
+	bank_len.resize(rows.size())
+	bank_tl.resize(rows.size())
+	bank_off.resize(rows.size())
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		bank_len[i] = int(r["l"])
+		bank_tl[i] = int(r["tl"])
+		bank_off[i] = int(r["o"])
+		bank_by_class[int(r["c"])].append([float(r["r"]), i])
+	for c in 2:
+		bank_by_class[c].sort_custom(func(a, b): return a[0] < b[0])
+	return bank_by_class[0].size() + bank_by_class[1].size() > 50
+
+
+static func bank_ready() -> bool:
+	if not bank_checked:
+		load_bank()
+	return bank_samples.size() > 0
+
+
+## Picks a grain near `rpm` for the on (1) or off (0) throttle class; a little random choice among the closest avoids a machine-gun loop.
+func _pick_grain(rpm: float, cls: int) -> int:
+	var list: Array = bank_by_class[cls]
+	if list.size() < 20:
+		list = bank_by_class[1 - cls]
+	var lo := 0
+	var hi := list.size() - 1
+	while lo < hi:
+		var mid := (lo + hi) / 2
+		if list[mid][0] < rpm:
+			lo = mid + 1
+		else:
+			hi = mid
+	var j := clampi(lo + _rng.randi_range(-3, 3), 0, list.size() - 1)
+	return int(list[j][1])
+
+
+func _render_bank(frames: int, rpm: float, throttle: float, view: String) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	out.resize(frames)
+	if _ring.size() != RING:
+		_ring.resize(RING)
+	var dt := 1.0 / MIX_RATE
+	var rpm_k := 1.0 - exp(-dt / RPM_TAU)
+	var load_k := 1.0 - exp(-dt * LOAD_RATE)
+	var chase := view != "onboard"
+	var lp_k := 0.35 if chase else 1.0
+	var gain := 0.8 * volume * 2.0 * (0.8 if chase else 1.0)
+	for i in frames:
+		_tgt += (rpm - _tgt) * rpm_k
+		_rpm = move_toward(_rpm, _tgt, (RPM_RISE if _tgt > _rpm else RPM_FALL) * dt)
+		_load += (throttle - _load) * load_k
+		_phase += _rpm / 60.0 * dt
+		if _phase >= 1.0:
+			_phase -= 1.0
+			var g := _pick_grain(_rpm, 1 if _load > 0.2 else 0)
+			var n := bank_len[g]
+			var start := _rd + BANK_DELAY - bank_tl[g]
+			var o := bank_off[g]
+			for j in n:
+				var ix := (start + j) & (RING - 1)
+				_ring[ix] += bank_samples[o + j]
+		var v := _ring[_rd]
+		_ring[_rd] = 0.0
+		_rd = (_rd + 1) & (RING - 1)
+		_bank_lp += (v - _bank_lp) * lp_k
+		var sv := clampf(_bank_lp * gain * 10.0, -1.0, 1.0)
+		sv = sv / (1.0 + absf(sv) * 0.6)
+		out[i] = Vector2(sv, sv)
+	return out
 var _tgt := 3000.0           # smoothed requested rpm
 var _rpm := 3000.0           # rpm used by the synth (rate-limited)
 var _load := 0.0             # smoothed throttle
@@ -87,6 +189,8 @@ static func rpm_target(kart: KartPhysics) -> float:
 ## levels of the firing frequency, how much energy sits in each frequency band, and how little the overall loudness
 ## changes over a lap (about 4 dB). Real revs on that lap run roughly 5,500 to 11,700 and change smoothly.
 func render(frames: int, rpm: float, throttle: float, view: String, speed := -1.0) -> PackedVector2Array:
+	if use_bank and kind == "two_stroke" and bank_ready():
+		return _render_bank(frames, rpm, throttle, view)
 	var out := PackedVector2Array()
 	out.resize(frames)
 	var onboard := view == "onboard"

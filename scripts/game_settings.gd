@@ -22,6 +22,9 @@ static var values := {
 	"vol_engine": 10,    # 0..10 mix sliders: engine, tyres and surfaces, wind and drivetrain (10 = as designed)
 	"vol_tyres": 10,
 	"vol_wind": 10,
+	"vol_effects": 10,   # collisions, flags, crowd, rain
+	"start_beeps": true, # a beep for each start light
+	"ui_sounds": true,   # menu clicks
 	"muted": false,
 	"fullscreen": false,
 	"vsync": true,
