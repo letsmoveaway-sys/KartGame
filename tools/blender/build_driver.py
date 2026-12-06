@@ -37,7 +37,7 @@ GLOVE  = (0.012, 0.012, 0.014)
 M_SUIT = kh.mat_livery("Livery_Suit", rough=0.85, coat=0.0)
 M_VEST = kh.mat_livery("Livery_Vest", rough=0.4, coat=0.3)
 M_HELM = kh.mat_livery("Livery_Helmet", rough=0.12, coat=1.0)
-M_VISOR = kh.mat("Visor_Iridium", (0.025, 0.032, 0.045), metal=0.35, rough=0.04)
+M_VISOR = kh.mat("Visor_Iridium", (0.10, 0.13, 0.16), metal=0.25, rough=0.03)
 M_GASKET = kh.mat("Helmet_Gasket", (0.02, 0.02, 0.02), rough=0.6)
 M_STEEL = kh.mat("Steel_Dark", (0.22, 0.22, 0.24), metal=1.0, rough=0.35)
 M_BOOT = kh.mat_livery("Livery_Boot", rough=0.5, coat=0.2)
@@ -328,7 +328,7 @@ def suit_torso(p, n):
     ay = abs(p.y)
     if h > 0.46:                                                # neck and collar
         return ACCENT if h < 0.475 else SUIT
-    if h > 0.335 and up_n > 0.6:                               # red shoulder yoke with white piping
+    if h > 0.36 - 0.05 * min(1.0, ay / 0.15):                               # red shoulder yoke with white piping
         return SUIT2
     if 0.15 < h < 0.40 and not (fw > 0.55 and ay < 0.075):      # rib protector over the suit, open at the front
         if 0.24 < h < 0.255 and fw > 0.2:
@@ -338,7 +338,7 @@ def suit_torso(p, n):
         return VEST
     if 0.10 < h < 0.15:                                         # red belt band with white piping
         return SUIT2
-    if ay > 0.125 and abs(n.y) > 0.5:                          # red side panels
+    if ay > 0.128:                          # red side panels
         return SUIT2
     return SUIT
 
@@ -524,7 +524,7 @@ def shape_helmet(co):
     y *= 1.0 + 0.07 * ear                                           # widest at ear height
     if x > 0.0 and z < -0.035:
         t = min(1.0, (-z - 0.035) / 0.075)
-        x += 0.058 * t                                              # jaw juts well forward, like a real chin bar
+        x += 0.075 * t                                              # jaw juts well forward, like a real chin bar
         y *= 1.0 - 0.22 * t * t                                     # chin bar narrows
         z -= 0.006 * t
     if x > 0.04 and -0.030 < z < 0.075:
@@ -619,7 +619,7 @@ def helmet_paint(p, n, mat=""):
     c = WH
     c = mix(c, RD, sm(0.013 - ay) * sm(r.z - 0.03))                 # centre stripe over the crown
     d = r.z - (-0.035 + 0.30 * (r.x + 0.15))                        # side swoosh
-    c = mix(c, RD, sm(0.011 - abs(d)) * sm(ay - 0.06) * sm(r.x + 0.14))
+    c = mix(c, RD, sm(0.0055 - abs(d)) * sm(ay - 0.06) * sm(r.x + 0.14))
     c = mix(c, RD, sm(0.004 - abs(r.z + 0.098)))   # thin red line
     c = mix(c, BK, sm(lower_edge(r.x) + 0.022 - r.z) * sm(0.10 - r.x))   # thick black rubber base band
     c = mix(c, BK, sm(-0.106 - r.z))                                # black plastic lower edge
