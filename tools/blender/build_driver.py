@@ -37,7 +37,7 @@ GLOVE  = (0.012, 0.012, 0.014)
 M_SUIT = kh.mat_livery("Livery_Suit", rough=0.85, coat=0.0)
 M_VEST = kh.mat_livery("Livery_Vest", rough=0.4, coat=0.3)
 M_HELM = kh.mat_livery("Livery_Helmet", rough=0.12, coat=1.0)
-M_VISOR = kh.mat("Visor_Iridium", (0.06, 0.20, 0.62), metal=0.9, rough=0.06)
+M_VISOR = kh.mat("Visor_Iridium", (0.025, 0.032, 0.045), metal=0.35, rough=0.04)
 M_GASKET = kh.mat("Helmet_Gasket", (0.02, 0.02, 0.02), rough=0.6)
 M_STEEL = kh.mat("Steel_Dark", (0.22, 0.22, 0.24), metal=1.0, rough=0.35)
 M_BOOT = kh.mat_livery("Livery_Boot", rough=0.5, coat=0.2)
@@ -350,10 +350,11 @@ ring = []
 for k in range(25):
     a = 2 * math.pi * k / 24
     ring.append(T(0.405 - 0.022 * abs(math.sin(a)) ** 0.7, 0.108 * math.sin(a), 0.085 * math.cos(a) - 0.004))
-brace = [kh.tube("brace_ring", ring, 0.021, M_BRACE, C, res=10, bevel_res=2)]
-brace.append(kh.ellipsoid("brace_front", (0.052, 0.074, 0.034), T(0.375, 0, 0.098), M_BRACE_R, C, segs=20, rings=10,
+brace = [kh.tube("brace_ring", ring, 0.019, M_BRACE, C, res=10, bevel_res=2),
+         kh.tube("brace_trim", [(q[0], q[1], q[2] + 0.014) for q in ring], 0.004, M_BRACE_R, C, res=10, bevel_res=2)]
+brace.append(kh.ellipsoid("brace_front", (0.030, 0.062, 0.022), T(0.385, 0, 0.088), M_BRACE, C, segs=20, rings=10,
                           rot=Euler((0, math.radians(-22), 0))))
-brace.append(kh.ellipsoid("brace_back", (0.050, 0.070, 0.030), T(0.385, 0, -0.092), M_BRACE_R, C, segs=20, rings=10,
+brace.append(kh.ellipsoid("brace_back", (0.028, 0.058, 0.020), T(0.395, 0, -0.086), M_BRACE, C, segs=20, rings=10,
                           rot=Euler((0, math.radians(-22), 0))))
 for s_ in (1, -1):
     brace.append(kh.ellipsoid("brace_side", (0.040, 0.030, 0.034), T(0.385, s_ * 0.112, 0.0), M_BRACE, C, segs=14, rings=8))
@@ -488,12 +489,18 @@ for s, sn in ((1, "L"), (-1, "R")):
 HR = (0.146, 0.118, 0.136)
 
 
+def lower_edge(x):
+    """Height of the shell's lower edge at x: high at the back (neck opening), dropping to the deep chin bar in front."""
+    return -0.070 - 0.050 * min(1.0, max(0.0, (x + 0.15) / 0.25))
+
+
 def helmet_keep(v):
-    # neck opening underneath, chin bar left in place at the front
-    if v.z < -0.105:
+    if v.z < -0.128:
         return False
-    if v.z < -0.075 and v.x < 0.06:
+    if v.x < 0.10 and v.z < lower_edge(v.x):
         return False
+    if v.x > 0.0 and abs(math.atan2(v.y, v.x)) < 1.10 and -0.038 < v.z < 0.042:
+        return False                                                # the eyeport itself is open: you look through the visor
     return True
 
 
@@ -508,7 +515,7 @@ def shape_helmet(co):
     x, y, z = co.x, co.y, co.z
     zn = z / HR[2]
     if x < 0:
-        x *= 1.10                                                   # longer at the back
+        x *= 1.15                                                   # longer at the back (egg shape)
         z -= 0.012 * min(1.0, -x / 0.14)                            # and tails off downwards
     if zn > 0:
         y *= 1.0 - 0.14 * zn * zn                                   # crown narrower and flatter
@@ -517,8 +524,8 @@ def shape_helmet(co):
     y *= 1.0 + 0.07 * ear                                           # widest at ear height
     if x > 0.0 and z < -0.035:
         t = min(1.0, (-z - 0.035) / 0.075)
-        x += 0.036 * t                                              # jaw juts forward
-        y *= 1.0 - 0.30 * t * t                                     # chin bar narrows
+        x += 0.058 * t                                              # jaw juts well forward, like a real chin bar
+        y *= 1.0 - 0.22 * t * t                                     # chin bar narrows
         z -= 0.006 * t
     if x > 0.04 and -0.030 < z < 0.075:
         x += 0.006 * (1.0 - abs(z - 0.02) / 0.055)                  # brow ridge over the visor
@@ -588,7 +595,7 @@ for s_ in (1, -1):
     pt, pit = surf(0.32, s_ * 0.20, 1.0, 0.0)
     parts.append(kh.rbox("top_vent", (0.060, 0.016, 0.008), pt, M_VENT, C, bevel=0.003, rot=(0, pit, 0)))
 pt, pit = surf(-1.0, 0.0, 0.30, 0.0)
-parts.append(kh.rbox("spoiler", (0.050, 0.150, 0.008), pt, M_VENT, C, bevel=0.003, rot=(0, pit, 0)))
+parts.append(kh.rbox("spoiler", (0.030, 0.070, 0.006), pt, M_VENT, C, bevel=0.003, rot=(0, pit, 0)))
 for s_ in (1, -1):
     parts.append(kh.cyl("screw", 0.008, 0.008, HC + Vector((0.025, s_ * (HR[1] * 1.06 + 0.010), 0.012)), M_VENT, C, verts=8))
     pt, pit = surf(0.55, s_ * 0.80, -0.62, 0.002)
@@ -614,7 +621,11 @@ def helmet_paint(p, n, mat=""):
     d = r.z - (-0.035 + 0.30 * (r.x + 0.15))                        # side swoosh
     c = mix(c, RD, sm(0.011 - abs(d)) * sm(ay - 0.06) * sm(r.x + 0.14))
     c = mix(c, RD, sm(0.004 - abs(r.z + 0.098)))   # thin red line
+    c = mix(c, BK, sm(lower_edge(r.x) + 0.022 - r.z) * sm(0.10 - r.x))   # thick black rubber base band
     c = mix(c, BK, sm(-0.106 - r.z))                                # black plastic lower edge
+    for vx in (0.045, 0.075, 0.105):                                # rows of small round vent holes on the crown
+        for vy in (-0.034, -0.017, 0.0, 0.017, 0.034):
+            c = mix(c, BK, sm(0.0042 - math.hypot(r.x - vx + 0.03 * 0, r.y - vy)) * sm(r.z - 0.10))
     return c
 
 
