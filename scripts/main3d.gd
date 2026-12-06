@@ -12,6 +12,7 @@ const AmbientSound := preload("res://scripts/ambient_sound.gd")   # wind, chain 
 const AIVisuals := preload("res://scripts/ai_visuals.gd")   # K2: the AI opponents in the 3D world
 const RaceHud := preload("res://scripts/race_hud.gd")
 const ResultsScreen := preload("res://scripts/results_screen.gd")
+const SeasonFlow := preload("res://scripts/season_flow.gd")
 const TyreSound := preload("res://scripts/tyre_sound.gd")       # I1b: tyre squeal, surfaces, kerbs, wall hits
 const Style := preload("res://scripts/style.gd")   # look and feel styles: photoreal (default) and arcade (F6)
 const TrackLook := preload("res://scripts/track_look.gd")
@@ -2068,6 +2069,7 @@ var ai_vis: Node3D            # AIVisuals: the opponent karts
 var race_hud: Control         # RaceHud: standings
 var penalty_hud: Control      # PenaltyHud: flags, warnings, penalties (reads session.control)
 var results_ui: Control       # ResultsScreen: chequered flag and results
+var season_flow = SeasonFlow.new()   # Season mode: next session setup, result recording (scripts/season_flow.gd)
 var _auto_finish := false     # the AI is rolling the player's kart round after the flag
 var driver_hud: Control      # DriverHud: speed, lap times, controls hint
 var speed_vignette: ColorRect # edge darkening that grows with speed
@@ -2120,6 +2122,10 @@ func _build_game_ui() -> void:
 	results_ui.game = self
 	results_ui.restart_pressed.connect(func(): menu_restart())
 	results_ui.menu_pressed.connect(func(): menu._on_main_menu())
+	results_ui.continue_pressed.connect(func():
+		season_flow.record_current(session)
+		menu._on_main_menu()
+		menu._goto("season"))
 	results_ui.replay_at.connect(func(t: float): if replay != null and replay.can_replay(): replay.begin("results", maxf(0.0, t - 5.0)))
 	results_ui.replay_pressed.connect(func(): if replay != null and replay.can_replay(): replay.begin("results"))
 	ml.add_child(results_ui)
@@ -2297,7 +2303,9 @@ func _check_finish() -> void:
 		if not session.ai_enabled and not session.arena:
 			_auto_finish = session.set_ai(true)
 	if results_ui.state == "panel":
-		results_ui.refresh(session.results(), style == 1)
+		var rr: Array = session.results()
+		results_ui.season_info = season_flow.results_info(rr)
+		results_ui.refresh(rr, style == 1)
 
 
 ## Called when the menu closes and the race carries on.

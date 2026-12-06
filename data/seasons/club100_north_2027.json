@@ -1,0 +1,137 @@
+{
+ "id": "club100_north_2027",
+ "name": "Club 100 North 2027",
+ "class": "Junior Super-Lightweight",
+ "source": "club100.co.uk Junior Northern Championship 2027 page (calendar, session order, best 10 of 14 finals). Points table, tie-breaks and 2-by-2 grid-from-previous-session rule are from the 2021 Club100 rules PDF because the 2027 Junior regulations are still 'coming soon'.",
+ "points": [
+  50,
+  47,
+  45,
+  44,
+  43,
+  42,
+  41,
+  40,
+  39,
+  38,
+  37,
+  36,
+  35,
+  34,
+  33,
+  32,
+  31,
+  30,
+  29,
+  28,
+  27,
+  26,
+  25,
+  24,
+  23,
+  22,
+  21,
+  20,
+  19,
+  18
+ ],
+ "scoring": [
+  "prefinal",
+  "final"
+ ],
+ "count_best": 10,
+ "sessions": [
+  {
+   "id": "practice",
+   "name": "Practice",
+   "kind": "best",
+   "points": false,
+   "grid": ""
+  },
+  {
+   "id": "qualifying",
+   "name": "Qualifying",
+   "kind": "best",
+   "points": false,
+   "grid": ""
+  },
+  {
+   "id": "prefinal",
+   "name": "Pre-Final",
+   "kind": "race",
+   "points": true,
+   "grid": "qualifying"
+  },
+  {
+   "id": "final",
+   "name": "Trophy Final",
+   "kind": "race",
+   "points": true,
+   "grid": "prefinal"
+  }
+ ],
+ "lengths": {
+  "short": {
+   "name": "Short",
+   "practice": 2,
+   "qualifying": 3,
+   "prefinal": 3,
+   "final": 4
+  },
+  "standard": {
+   "name": "Standard",
+   "practice": 3,
+   "qualifying": 4,
+   "prefinal": 5,
+   "final": 8
+  },
+  "real": {
+   "name": "Real (11 min)",
+   "minutes": 11
+  }
+ },
+ "rounds": [
+  {
+   "name": "Round 1",
+   "venue": "Glan y Gors",
+   "date": "2027-04-03",
+   "track": "res://data/tracks/kart_glan_y_gors.json"
+  },
+  {
+   "name": "Round 2",
+   "venue": "Rowrah",
+   "date": "2027-05-09",
+   "track": "res://data/tracks/kart_rowrah.json"
+  },
+  {
+   "name": "Round 3",
+   "venue": "PF International",
+   "date": "2027-05-30",
+   "track": "res://data/tracks/kart_pfi.json"
+  },
+  {
+   "name": "Round 4",
+   "venue": "Whilton Mill",
+   "date": "2027-06-13",
+   "track": "res://data/tracks/kart_whilton_mill.json"
+  },
+  {
+   "name": "Round 5",
+   "venue": "Warden Law",
+   "date": "2027-07-17",
+   "track": "res://data/tracks/kart_warden_law.json"
+  },
+  {
+   "name": "Round 6",
+   "venue": "Three Sisters",
+   "date": "2027-10-24",
+   "track": "res://data/tracks/kart_three_sisters_junior.json"
+  },
+  {
+   "name": "Round 7",
+   "venue": "Warden Law",
+   "date": "2027-11-06",
+   "track": "res://data/tracks/kart_warden_law.json"
+  }
+ ]
+}

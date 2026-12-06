@@ -7,6 +7,7 @@ extends CanvasLayer
 
 const Settings := preload("res://scripts/game_settings.gd")
 const TrackMap := preload("res://scripts/track_map.gd")
+const SeasonScreens := preload("res://scripts/season_screens.gd")
 
 const HANDLING_INFO := {
 	"forgiving": "Understeery and easy to hold at pace. Dull on lift-off. The best way to learn a track.",
@@ -205,7 +206,8 @@ func _rebuild() -> void:
 	row.add_child(left)
 	var big := _label("KART GAME", 56, pal["text"], true)
 	left.add_child(big)
-	var sub := _label("%s  -  Club 100 Junior" % _track_name(), 22, pal["accent"] if game.style == 0 else pal["accent"], true)
+	var in_season: bool = screen in ["season", "standings", "calendar", "season_new"]
+	var sub := _label(("Season  -  Club 100 North 2027" if in_season else "%s  -  Club 100 Junior" % _track_name()), 22, pal["accent"] if game.style == 0 else pal["accent"], true)
 	left.add_child(sub)
 	var sp := Control.new()
 	sp.custom_minimum_size = Vector2(0, 14)
@@ -269,6 +271,7 @@ func _show_screen() -> void:
 		"setup": _screen_setup()
 		"controls": _screen_controls()
 		"settings": _screen_settings()
+		"season", "standings", "calendar", "season_new": SeasonScreens.build(self, screen)
 	if _first_focus != null:
 		_first_focus.grab_focus.call_deferred()
 	if scroll != null and screen == "controls":
@@ -305,6 +308,7 @@ func _spacer(h := 10) -> void:
 func _screen_root() -> void:
 	if mode == "main":
 		_btn("RACE", _on_race, true)
+		_btn("SEASON", _goto.bind("season"))
 		_btn("SETUP", _goto.bind("setup"))
 		_btn("CONTROLS", _goto.bind("controls"))
 		_btn("SETTINGS", _goto.bind("settings"))
@@ -362,6 +366,9 @@ func _kart_index() -> int:
 
 ## Applies a changed selector row. i is the new option index.
 func _apply(key: String, i: int) -> void:
+	if key.begins_with("season_"):
+		SeasonScreens.apply(self, key, i)
+		return
 	match key:
 		"track":
 			game.menu_select_track(tracks[i]["index"])
@@ -538,6 +545,9 @@ func _selector(label: String, options: Array, index: int, key: String) -> void:
 func _update_side(key: String) -> void:
 	if side == null or screen == "controls":
 		return
+	if key.begins_with("season_"):
+		SeasonScreens.hint(self, key)
+		return
 	side.visible = true
 	side_map.visible = false
 	match key:
@@ -594,6 +604,7 @@ func _changed() -> void:
 # ------------------------------------------------------------------ actions
 
 func _on_race() -> void:
+	game.season_flow.deactivate(game.session)
 	game.menu_start_race()
 	close()
 

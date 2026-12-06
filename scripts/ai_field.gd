@@ -100,6 +100,28 @@ func setup(p_session, p_count: int, p_level: int, p_start: int, seed_ := 0) -> b
 	return true
 
 
+## Season mode: puts the karts on the grid in this order of ids ("player", "ai3", ...), pole first. Ids not listed go last.
+func apply_grid(order: Array) -> void:
+	var all: Array = ["player"]
+	for a in karts:
+		all.append(a.id)
+	var full: Array = []
+	for id in order:
+		if id in all and not (id in full):
+			full.append(id)
+	for id in all:
+		if not (id in full):
+			full.append(id)
+	for i in full.size():
+		if full[i] == "player":
+			player_slot = i
+		else:
+			for a in karts:
+				if a.id == full[i]:
+					a.set_meta("slot", i)
+	place_all()
+
+
 ## Re-plans the speeds after the handling preset or the look changed.
 func replan() -> void:
 	if karts.is_empty():
