@@ -112,6 +112,7 @@ var idle_rpm := 3000.0          # revs with the throttle shut (the sound and rpm
 var profile_id := "club100_junior"   # set by KartProfiles.apply
 var grip_mult := 1.0            # tyre grip multiplier from the kart profile (hire tyres and indoor floors grip less)
 var engine_kind := "two_stroke" # "two_stroke", "four_stroke" or "electric": picks the engine sound
+var weather_grip := 1.0         # grip multiplier from water on the track for the tyre fitted (set each tick by the session / AI kart; Weather.grip)
 var front_tyre := TyreModel.new()
 var rear_tyre := TyreModel.new()
 
@@ -243,7 +244,7 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 	if steer_assist:
 		# Lock needed for peak lateral g at this speed, plus the tyre's peak slip angle.
 		var vv := maxf(absf(vx), 1.0)
-		steer_limit = minf(steer_max, wheelbase * front_tyre.mu * surface_mu * mu_front_scale * g / (vv * vv) + steer_margin * front_tyre.peak_slip())
+		steer_limit = minf(steer_max, wheelbase * front_tyre.mu * surface_mu * mu_front_scale * weather_grip * g / (vv * vv) + steer_margin * front_tyre.peak_slip())
 	var rate_k := steer_rate_speed_k * (analog_steer_k_scale if analog_input else 1.0)
 	var rate := steer_rate / (1.0 + rate_k * maxf(0.0, absf(vx) - 8.0) / 10.0)
 	if steer_assist:
@@ -298,14 +299,14 @@ func step(dt: float, surface_mu: float = 1.0) -> void:
 	var brake_scale := (1.0 - rear_util) if brake_assist else 1.0
 	var brake_force := brake * brake_force_max * brake_scale * signf(vx) * (1.0 if absf(vx) > 0.1 else 0.0)
 	var fx_request := _drive_force(vx) - brake_force * (1.0 - front_brake_share)
-	grip_front *= front_tyre.grip_factor()
-	grip_rear *= rear_tyre.grip_factor()
+	grip_front *= front_tyre.grip_factor() * weather_grip
+	grip_rear *= rear_tyre.grip_factor() * weather_grip
 	var f_front := front_tyre.forces(slip_front, fz_front, -brake_force * front_brake_share, surface_mu * mu_front_scale * grip_front)
 	var f_rear := rear_tyre.forces(slip_rear, fz_rear, fx_request, surface_mu * mu_rear_scale * grip_rear)
 	front_tyre.update_state(dt, f_front, slip_front, speed)
 	rear_tyre.update_state(dt, f_rear, slip_rear, speed)
 
-	var util_now := clampf(absf(f_rear.y) / maxf(rear_tyre.mu * surface_mu * mu_rear_scale * fz_rear, 1.0), 0.0, 1.0)
+	var util_now := clampf(absf(f_rear.y) / maxf(rear_tyre.mu * surface_mu * mu_rear_scale * weather_grip * fz_rear, 1.0), 0.0, 1.0)
 	rear_util += (util_now - rear_util) * (1.0 - exp(-dt / (2.0 * wt_tau)))
 
 	# Front tyre force is in wheel axes; rotate by steer angle into body axes (fwd, right).

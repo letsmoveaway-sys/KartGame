@@ -21,6 +21,7 @@ const GameSettings := preload("res://scripts/game_settings.gd")   # saved player
 const GameMenu := preload("res://scripts/game_menu.gd")           # main menu and pause menu
 const TrackMap := preload("res://scripts/track_map.gd")           # HUD track map (draws every kart, ready for AI and ghost)   # surface textures, kerbs, run-off, HDRI sky, tree lines
 const PenaltyHud := preload("res://scripts/penalty_hud.gd")
+const WeatherFX := preload("res://scripts/weather_fx.gd")          # sky, rain, drops, spray, wet tarmac, rain sound
 const DriverHud := preload("res://scripts/driver_hud.gd")           # speed, lap times and the first-seconds hint
 const Replay := preload("res://scripts/replay.gd")                 # replay with TV-style cameras
 var WALL_OFFSET := DriveSession.WALL_OFFSET   # tyre wall distance from the track edge, m (collision uses the same); set per track in _build_track (indoor circuits are close)
@@ -2059,6 +2060,8 @@ func _process(delta: float) -> void:
 	if kart_fx:
 		kart_fx.update(kart, session.surface_id if not in_replay else 0, kart_node)
 	ai_vis.update(delta)
+	if weather_fx != null:
+		weather_fx.update(delta)
 	hud_acc += delta
 	if hud_acc >= 0.1:   # the debug text is rebuilt 10 times a second, not every frame
 		hud_acc = 0.0
@@ -2074,6 +2077,7 @@ func _process(delta: float) -> void:
 # Everything the menu needs is here, in one block (the menu itself is scripts/game_menu.gd).
 
 var menu                      # GameMenu
+var weather_fx: Node3D        # WeatherFX
 var ai_vis: Node3D            # AIVisuals: the opponent karts
 var race_hud: Control         # RaceHud: standings
 var penalty_hud: Control      # PenaltyHud: flags, warnings, penalties (reads session.control)
@@ -2146,6 +2150,9 @@ func _build_game_ui() -> void:
 	replay.game = self
 	rl.add_child(replay)
 	add_child(rl)
+	weather_fx = WeatherFX.new()
+	weather_fx.game = self
+	add_child(weather_fx)
 	ah_mini.visible = false   # the map replaces the old arcade-only minimap
 	menu = GameMenu.new()
 	menu.game = self
@@ -2154,6 +2161,9 @@ func _build_game_ui() -> void:
 	if fresh_launch:
 		var sv: Dictionary = GameSettings.values
 		session.penalty_mode = clampi(int(sv["penalties"]), 0, 2)
+		session.weather_mode = clampi(int(sv["weather"]), 0, 3)
+		session.sky_choice = clampi(int(sv["sky"]), 0, 3)
+		session.tyre_choice = clampi(int(sv["tyres"]), 0, 2)
 		session.race_laps = DriveSession.RACE_LAP_CHOICES[clampi(int(sv["race_laps"]), 0, DriveSession.RACE_LAP_CHOICES.size() - 1)]
 		if int(sv["ai_count"]) > 0:
 			menu_set_field(int(sv["ai_count"]), int(sv["ai_level"]), int(sv["ai_start"]))
@@ -2283,6 +2293,14 @@ func menu_restart() -> void:
 ## Race length from the menu: index into DriveSession.RACE_LAP_CHOICES. Restarts the race.
 func menu_set_penalties(i: int) -> void:
 	session.penalty_mode = clampi(i, 0, 2)
+	menu_restart()
+
+
+## Weather, sky and tyre choice from the Setup menu (Weather.MODE_NAMES / SKY_NAMES / TYRE_NAMES). Restarts the race.
+func menu_set_weather(mode: int, sky: int, tyres: int) -> void:
+	session.weather_mode = clampi(mode, 0, 3)
+	session.sky_choice = clampi(sky, 0, 3)
+	session.tyre_choice = clampi(tyres, 0, 2)
 	menu_restart()
 
 

@@ -92,12 +92,16 @@ Re-ran everything after the realism and frame-rate work. All suites pass (physic
 - [x] Repo hygiene: k1_test writes its lap log to user://laps and sound_test writes its wavs to the Godot user folder, so running tests no longer changes tracked files.
 - [ ] Still the biggest gaps (objective): nobody has driven it by feel yet (Dan and Oli); main3d.gd is about 2,200 lines (split world / kart / camera / HUD, Opus with the tests as a net); sound is synthesised and untuned by ear; AI laps are all within about 2 s and never defend; one real track (Club 100 North track mapping is in its own thread); trees, buildings and tarmac wear are still low-poly and clean.
 
-## Feature list: weather (added by Dan 2026-12-05, not started)
-- [ ] Rain and wet-track grip (lower tyre friction, longer braking, easier slides; drying as the track dries)
-- [ ] Wet tyres (a tyre choice that suits the wet and loses grip on a dry track) and a rain sound layer
-- [ ] Spray behind karts, puddles and drying lines on the tarmac (the racing line dries first)
-- [ ] Skies: sunny or overcast (and rain clouds), with matching light, fog and grading
-- [ ] Menu option to pick the weather (Setup screen), saved in settings; the AI must cope with the wet (slower, wider braking)
+## Weather (2026-12-06, Sonnet built it; tuning numbers are estimates, tests in run_weather.bat, shots tools/weather_shots.gd)
+- [x] Setup: Weather (Dry / Damp / Wet raining / Drying starts wet), Sky (Auto / Sunny / Overcast / Rain), Tyres (Auto / Dry slicks / Wet tyres); saved in settings, changing restarts the race. Indoor venues ignore the weather (scripts/weather.gd holds the state, session.weather)
+- [x] Grip (estimates, no published kart wet-grip data found): slick 1.0 dry, 0.50 in a full wet, aquaplanes in puddles (about 0.2); wet tyre 0.84 dry track, 0.70 full wet. Wet tyre is softer: overheats (164 C in the test minute) and wears about 12x faster on a dry track; water cools tyres (slicks run about 10 C cooler in the wet). Tarmac water is per wheel: the racing line (middle) dries first, puddles lie off it, painted kerbs/run-off go slick (-35%), grass -30%. Rain washes the marbles away
+- [x] AI: starts on the right tyres, plans speeds for the grip on the line (3% more cautious when wet), re-plans as the track dries and swaps to slicks when dry enough (no pit stop modelled). Lap deltas on Silverstone GP (AI Pro): damp +4%, wet on wets +12%, wet on slicks +27%, braking 79 km/h: 22 m dry, 27 m wets, 35 m slicks
+- [x] Looks: rain sky and sunny sky (procedural), dim light and fog in rain, no sun shadows in rain, wet sheen on tarmac and kerbs, 10 puddles per lap with rain rings, darker wet grass, falling rain (GPU particles), drops on the lens in the driver and nose views (not chase), spray behind the player and the nearest AI karts, rain and tyre-spray sound (synthesised), HUD line (WET / tyre / grip %)
+- [ ] Pit stop or tyre change in a drying race (the player picks tyres once at the start, the AI swaps instantly) (Sonnet)
+- [ ] Check the Club 100 wet tyre (name, grip) and real wet lap deltas from Oli's GPS laps; tune grip, drying time and puddle count with Dan and Oli (Dan)
+- [ ] Rain intensity changing during a race (showers), thunder-free; wipe-off of drops with speed, drops on the visor in the helmet view; spray from the player in the nose view (Sonnet)
+- [ ] Review against real wet footage: only thumbnails of Club 100 wet onboards could be viewed (video frames are blocked in the browser); the look was matched to those (mid-grey wet tarmac with sheen, bright grey sky, vivid wet grass). Watch a real wet lap with Dan and compare spray and drop density
+- [ ] Real-hardware fps check with weather on (Dan's laptop; run tools/fps_probe.gd with weather 2)
 
 ## AI driving and replay (2026-12-05, Sonnet)
 - [x] AI racecraft: quick karts close behind are defended against (one move towards the chaser's side, then a cool-down; not for timid drivers, never weaving); each driver's pace wanders about 1.2% and the field eases or pushes up to 2% with the player's gap so races stay close. Test: run_aicraft.bat (11 checks).

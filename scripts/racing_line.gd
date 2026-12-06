@@ -203,9 +203,9 @@ func _measure() -> void:
 # ---------------------------------------------------------------- speed plan
 
 ## Builds v[] for this kart. pace scales the cornering and braking limits (1.0 = the tuned limit; K5 uses less).
-func build_plan(kart: KartPhysics, pace := 1.0) -> void:
+func build_plan(kart: KartPhysics, pace := 1.0, wx_grip := 1.0) -> void:
 	_accel_table(kart)
-	var mu_ratio := kart.front_tyre.mu / MU_REF
+	var mu_ratio := kart.front_tyre.mu * wx_grip / MU_REF   # wx_grip: weather grip on the racing line for the tyre fitted
 	lat_g = LAT_G * mu_ratio * pace
 	brake_g = BRAKE_G * mu_ratio * clampf(kart.brake_force_max / 1450.0, 0.3, 1.5) * pace
 	# The pedal force caps braking whatever the grip: the plan must not promise more than the kart can brake (plus drag).
@@ -257,6 +257,7 @@ func _accel_table(kart: KartPhysics) -> void:
 	c.ground_grad = Vector2.ZERO
 	c.mu_front_scale = 1.0
 	c.mu_rear_scale = 1.0
+	c.weather_grip = 1.0
 	c.unload_front = 0.0
 	c.unload_rear = 0.0
 	c.surf_drag0 = 0.0

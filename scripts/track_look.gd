@@ -58,6 +58,13 @@ uniform float tarmac_light = 1.0;    // venue look: >1 = older, lighter grey tar
 uniform float gravel_lum = 0.3;
 uniform float kerb_lum = 0.3;
 uniform float arcade = 0.0;          // 0 = photoreal (everything below unchanged), 1 = arcade style (bold flat colours)
+// Weather (scripts/weather.gd; the same maths): water on the surface, the racing line that has dried, puddles.
+uniform float wet_level = 0.0;
+uniform float line_dry = 0.0;
+uniform float puddle_amt = 0.0;
+uniform float rain_amt = 0.0;
+uniform float lap_len = 1000.0;
+uniform vec4 puddles[10];
 uniform sampler2D tarmac_diff : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tarmac_nor : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tarmac_rough : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -215,6 +222,47 @@ void fragment() {
 		alb = base * (0.82 + 0.32 * wear_o);
 	}
 
+	if (wet_level > 0.001 && arcade < 0.5) {
+		// Wet surface: darker, glossier, sky reflected; the racing line dries first; puddles are dark mirrors with rain rings.
+		float hw_w = v_half > 0.5 ? v_half : half_width;
+		float band = 1.0 - smoothstep(0.2, 0.75, abs(lat) / max(hw_w, 0.1));
+		float film = kind < 0.5 ? wet_level * (1.0 - line_dry * band) : wet_level;
+		if (kind > 2.5 && kind < 3.5) { film *= 0.5; }
+		float pud = 0.0;
+		if (kind < 0.5 && puddle_amt > 0.001) {
+			for (int i = 0; i < 10; i++) {
+				vec4 pz = puddles[i];
+				float ds = abs(s - pz.x);
+				ds = min(ds, lap_len - ds);
+				float dl = lat - pz.y;
+				float dd = sqrt(ds * ds / (pz.z * pz.z) + dl * dl / (pz.w * pz.w));
+				dd += (vnoise(p * 1.1) - 0.5) * 0.35;
+				pud = max(pud, 1.0 - smoothstep(0.5, 1.0, dd));
+			}
+			pud = clamp(pud * puddle_amt * (1.0 - 0.8 * line_dry * band), 0.0, 1.0);
+		}
+		float kf = clamp(film, 0.0, 1.0);
+		if (kind > 0.5) { kf *= 0.55; }   // painted run-off and kerbs: a lighter sheen than the tarmac
+		alb *= mix(1.0, 0.74, kf);
+		rough = mix(rough, 0.07 + 0.12 * rough, kf);
+		spec = mix(spec, 0.8, kf);
+		nperturb *= 1.0 - 0.6 * kf;
+		alb *= 1.0 - 0.40 * pud;
+		rough = mix(rough, 0.02, pud);
+		spec = mix(spec, 1.0, pud);
+		nperturb *= 1.0 - 0.9 * pud;
+		if (rain_amt > 0.01 && pud > 0.05) {
+			// rain rings on the standing water
+			vec2 rp = p * 3.2;
+			vec2 rid = floor(rp);
+			vec2 rf = fract(rp) - 0.5;
+			float ph = fract(TIME * 0.9 + hash21(rid));
+			float rr = length(rf - (vec2(hash21(rid + 3.0), hash21(rid + 7.0)) - 0.5) * 0.5);
+			float ring = smoothstep(0.04, 0.0, abs(rr - ph * 0.45)) * (1.0 - ph);
+			nperturb += vec3(rf.x, 0.0, rf.y) * ring * 0.8 * pud * rain_amt;
+		}
+		if (kind > 2.5 && kind < 3.5) { alb *= 1.0 - 0.25 * wet_level; }
+	}
 	if (arcade > 0.5) {
 		// Arcade style: clean bluish tarmac with crisp white lines (taken from the photoreal pass) and a soft darker
 		// racing line, saturated red/white kerbs, bright orange gravel, red/white striped run-off. No texture detail.
@@ -253,6 +301,7 @@ shader_type spatial;
 
 uniform float grass_has = 0.0;
 uniform float grass_lum = 0.3;
+uniform float wet_level = 0.0;       // weather: wet grass is darker and shinier
 uniform float arcade = 0.0;          // 0 = photoreal (unchanged), 1 = arcade style (two flat bright greens)
 uniform vec3 grass_col = vec3(0.38, 0.34, 0.15);   // venue look: colour the "dry" weight blends toward (default straw)
 uniform float dry = 0.0;             // 0..1 venue look: straw-coloured, sun-dried grass (open airfield circuits)
@@ -306,8 +355,8 @@ void fragment() {
 		float fine = hash21(floor(p * 1.5));
 		detail = 0.94 + 0.06 * fine;
 	}
-	ALBEDO = c * mix(1.0, detail, 0.85);
-	ROUGHNESS = rough;
+	ALBEDO = c * mix(1.0, detail, 0.85) * (1.0 - 0.06 * wet_level);
+	ROUGHNESS = mix(rough, rough * 0.72, wet_level);
 	SPECULAR = 0.0;
 	float nfade = 1.0 - smoothstep(10.0, 60.0, dist);
 	vec3 wn = normalize(vec3(nm.x * 0.7 * nfade, 1.0, -nm.y * 0.7 * nfade));

@@ -70,7 +70,7 @@ func update(_dt: float) -> void:
 	var psi := angle_difference(course, line.hd[i])
 	var delta := atan(kart.wheelbase * kap) + k_psi * psi + atan2(-k_e * e_t, v)
 	# Front slip the tyre needs for this cornering load (inverse of the Pacejka-style curve in TyreModel).
-	var need := clampf(v * v * kap / (kart.front_tyre.mu * 9.81), -0.999, 0.999)
+	var need := clampf(v * v * kap / (kart.front_tyre.mu * kart.weather_grip * 9.81), -0.999, 0.999)
 	if need != 0.0:
 		delta += tan(asin(need) / kart.front_tyre.C) / kart.front_tyre.B
 	delta += k_r * (v * kap - kart.yaw_rate)
@@ -113,5 +113,5 @@ func _steer_limit(vx: float) -> float:
 	if not kart.steer_assist:
 		return kart.steer_max
 	var vv := maxf(absf(vx), 1.0)
-	return minf(kart.steer_max, kart.wheelbase * kart.front_tyre.mu * kart.mu_front_scale * 9.81 / (vv * vv) \
+	return minf(kart.steer_max, kart.wheelbase * kart.front_tyre.mu * kart.mu_front_scale * kart.weather_grip * 9.81 / (vv * vv) \
 		+ kart.steer_margin * kart.front_tyre.peak_slip())

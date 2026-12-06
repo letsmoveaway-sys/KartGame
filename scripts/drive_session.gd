@@ -186,6 +186,16 @@ var ai_line = null               # RacingLine for the current track (built on fi
 var ai = null                    # AIDriver
 var ai_pace := 1.0               # scales the AI's cornering and braking limits (1.0 = the tuned limit)
 
+# ---- Weather (Setup > Weather / Sky / Tyres); the state itself is scripts/weather.gd ----
+const Weather := preload("res://scripts/weather.gd")
+var weather = Weather.new()
+var weather_mode := 0         # Weather.MODE_NAMES index
+var sky_choice := 0           # Weather.SKY_NAMES index (0 = follows the weather)
+var tyre_choice := 0          # Weather.TYRE_NAMES index (0 = auto: the tyre that suits the conditions at the start)
+var player_compound := 0      # 0 slick, 1 wet
+var water_here := 0.0         # water under the player's kart this tick (HUD, spray, sound)
+var puddle_here := 0.0        # puddle depth under the kart 0..1
+
 # ---- AI opponents (K2). field is the AIField (null = no opponents); the player starts in a grid slot and everyone is
 # held there until the lights go out (main3d calls release_grid()). ----
 const AIField := preload("res://scripts/ai_field.gd")
@@ -294,7 +304,25 @@ func release_grid() -> void:
 		field.release()
 
 
+## Sets up the weather for a (re)start and fits the player's and the field's tyres.
+func reset_weather() -> void:
+	if track == null or track.points.is_empty():
+		return
+	weather.setup(0 if track.environment == "indoor" else weather_mode, sky_choice, track.length, track.half_at_s(0.0))
+	player_compound = [weather.best_compound(), 0, 1][clampi(tyre_choice, 0, 2)]
+	kart.front_tyre.set_compound(player_compound)
+	kart.rear_tyre.set_compound(player_compound)
+	kart.front_tyre.ambient = [15.0, 12.0, 9.0, 12.0][weather.mode]
+	kart.rear_tyre.ambient = kart.front_tyre.ambient
+	kart.weather_grip = 1.0
+	water_here = 0.0
+	puddle_here = 0.0
+	if field != null:
+		field.apply_weather(weather)
+
+
 func reset() -> void:
+	reset_weather()
 	var sp := track.start_pose()
 	if arena:
 		kart.reset(Vector2.ZERO, 0.0)
@@ -471,6 +499,7 @@ func compute_input(raw: Dictionary, speed: float) -> Dictionary:
 func step_input(delta: float) -> void:
 	if not grid_hold:
 		race_clock += delta
+		weather.advance(delta)
 	if field != null and not arena:
 		if grid_hold:
 			grid_clock += delta
@@ -606,6 +635,8 @@ func _update_wheels(delta: float, q: Dictionary) -> void:
 	var surfs := []
 	var marble_max := 0.0
 	var marble_sum := 0.0
+	var puddle_max := 0.0
+	var water_sum := 0.0
 	for w in 4:
 		var off: Vector2 = fwd * float(xs[w]) + right * float(ys[w])
 		var lat := track_lateral + off.dot(nr)
@@ -614,14 +645,30 @@ func _update_wheels(delta: float, q: Dictionary) -> void:
 		wheel_surface[w] = surf
 		surfs.append(surf)
 		var mu_w: float = SURFACE_MU[surf]
+		var wl := 0.0
 		if surf == TrackData.SURF_TARMAC:
 			var md := marble_density(sw, lat)
-			mu_w *= 1.0 - MARBLE_GRIP_LOSS * md * marble_buildup
+			mu_w *= 1.0 - MARBLE_GRIP_LOSS * md * marble_buildup * (1.0 - weather.wetness)   # rain washes the marbles away
 			marble_max = maxf(marble_max, md)
 			marble_sum += md * 0.25
 		if mu_w < worst_mu:
 			worst_mu = mu_w
 			worst = surf
+		if weather.wetness > 0.001:
+			# Water: tarmac by the tyre fitted and the water under this wheel (the racing line clears first, puddles lie off it);
+			# painted kerbs and run-off and grass go slick, gravel hardly changes.
+			if surf == TrackData.SURF_TARMAC:
+				wl = weather.total_w(sw, lat, track.half_at_s(sw))
+				mu_w *= Weather.grip(player_compound, wl)
+				puddle_max = maxf(puddle_max, weather.puddle_at(sw, lat, track.half_at_s(sw)))
+			elif surf == TrackData.SURF_GRAVEL:
+				mu_w *= 1.0 - 0.08 * weather.wetness
+			elif surf == TrackData.SURF_GRASS:
+				mu_w *= 1.0 - 0.30 * weather.wetness
+			else:
+				mu_w *= 1.0 - 0.35 * weather.wetness
+				wl = weather.wetness
+		water_sum += wl
 		if w < 2:
 			mu_sum_f += mu_w
 		else:
@@ -668,8 +715,13 @@ func _update_wheels(delta: float, q: Dictionary) -> void:
 		kart.velocity *= 1.0 - minf(strike_slow, 0.08)
 	kerb_upset = maxf(kerb_upset * exp(-delta / KERB_UPSET_TAU), upset)
 	shake = maxf(shake, KERB_SHAKE * shake_in)
-	marble_under = marble_max * marble_buildup
-	_marble_pick = marble_sum * marble_buildup * MARBLE_PICKUP
+	marble_under = marble_max * marble_buildup * (1.0 - weather.wetness)
+	_marble_pick = marble_sum * marble_buildup * MARBLE_PICKUP * (1.0 - weather.wetness)
+	water_here = water_sum * 0.25
+	puddle_here = puddle_max
+	kart.front_tyre.water = water_here
+	kart.rear_tyre.water = water_here
+	d0 += puddle_max * 0.12   # standing water drags at the tyres
 	var upset_scale := 1.0 - KERB_UPSET_GRIP * kerb_upset
 	kart.mu_front_scale = mu_sum_f * 0.5 * (1.0 - DIRT_GRIP_LOSS * tyre_dirt) * upset_scale
 	kart.mu_rear_scale = mu_sum_r * 0.5 * (1.0 - DIRT_GRIP_LOSS * tyre_dirt) * upset_scale

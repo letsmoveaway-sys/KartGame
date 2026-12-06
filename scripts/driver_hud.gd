@@ -68,6 +68,13 @@ func _draw() -> void:
 	draw_string(font, Vector2(30.0, 74.0), fmt_time(s.lap_time), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, white)
 	draw_string(font, Vector2(30.0, 98.0), "LAST " + fmt_time(s.last_lap), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, muted)
 	draw_string(font, Vector2(30.0, 114.0), "BEST " + fmt_time(s.best_lap), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.78, 0.55, 1.0) if s.best_lap > 0.0 else muted)
+	# Weather: track state, tyre, and how much grip the tyre has right now
+	var wx = s.weather
+	if wx.wetness > 0.02 or s.player_compound == 1:
+		var g := roundi(100.0 * wx.grip(s.player_compound, s.water_here))
+		var wtxt: String = wx.describe() + "   " + ("WET TYRES" if s.player_compound == 1 else "SLICKS") + "   GRIP %d%%" % g
+		var wcol := Color(0.55, 0.78, 1.0) if g >= 70 else Color(1.0, 0.62, 0.25)
+		draw_string(font, Vector2(30.0, 136.0), wtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, wcol)
 	# Status flags
 	var flags: Array = []
 	if s.ai_enabled:

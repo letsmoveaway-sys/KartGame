@@ -32,6 +32,9 @@ static var values := {
 	"ai_level": 1,       # 0 Rookie, 1 Club, 2 Fast, 3 Pro
 	"ai_start": 2,       # where you start: 0 front, 1 middle, 2 back
 	"penalties": 1,      # 0 off, 1 lenient, 2 Club 100 strict (RaceControl.MODE_*)
+	"weather": 0,        # 0 dry, 1 damp, 2 wet, 3 drying (Weather.MODE_NAMES)
+	"sky": 0,            # 0 auto (follows the weather), 1 sunny, 2 overcast, 3 rain (Weather.SKY_NAMES)
+	"tyres": 0,          # 0 auto, 1 dry slicks, 2 wet tyres
 	"map": true,         # the track map in the HUD
 }
 

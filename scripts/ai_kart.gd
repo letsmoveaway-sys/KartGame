@@ -55,6 +55,16 @@ var near_gap := INF              # gap to the kart in front, m (for the HUD and 
 var _tick := 0
 var _prev_s := 0.0
 var rng := RandomNumberGenerator.new()
+const Weather := preload("res://scripts/weather.gd")
+var weather = null              # session.weather (shared); water on the track changes this kart's grip
+var compound := 0               # tyre fitted: 0 slick, 1 wet
+
+
+## Fits a tyre compound (0 slick, 1 wet).
+func set_compound(c: int) -> void:
+	compound = c
+	kart.front_tyre.set_compound(c)
+	kart.rear_tyre.set_compound(c)
 
 
 func setup(p_line, p_tab: Dictionary, preset: String, arcade: bool, profile := "club100_junior") -> void:
@@ -167,6 +177,15 @@ func step(dt: float, others: Array) -> void:
 		kart.surf_drag0 = 0.0
 		kart.surf_drag1 = 0.0
 	kart.ground_grad = Vector2.from_angle(line.hd[driver.idx]) * slope
+	if weather != null and weather.wetness > 0.001:
+		var wl: float = weather.total_w(track_s, lateral, half) if off <= 0.0 else weather.wetness
+		kart.weather_grip = Weather.grip(compound, wl)
+		kart.front_tyre.water = wl
+		kart.rear_tyre.water = wl
+	else:
+		kart.weather_grip = Weather.grip(compound, 0.0)
+		kart.front_tyre.water = 0.0
+		kart.rear_tyre.water = 0.0
 	kart.step(dt, 1.0)
 	_wall()
 	# Spun round or stuck in the grass: put it back on the line once nobody is near.

@@ -38,6 +38,10 @@ var contacts := 0              # kart-to-kart hits so far (HUD and tests)
 var last_hit := 0.0            # strength of the latest hit, m/s of closing speed
 var snap: Array = []
 var _seed := 1
+const Weather := preload("res://scripts/weather.gd")
+var weather = null             # session.weather
+var plan_grip := 1.0           # weather grip on the racing line that the speed plan was built for
+var plan_compound := 0
 
 
 func active() -> bool:
@@ -97,6 +101,7 @@ func setup(p_session, p_count: int, p_level: int, p_start: int, seed_ := 0) -> b
 		slot += 1
 	line.build_plan(karts[0].kart, 1.0)
 	place_all()
+	apply_weather(session.weather)
 	return true
 
 
@@ -130,7 +135,49 @@ func replan() -> void:
 		a.kart.apply_preset(session.kart.preset_name)
 		var Style = load("res://scripts/style.gd")
 		Style.apply_handling(a.kart, session.arcade_handling)
-	line.build_plan(karts[0].kart, 1.0)
+	_plan()
+
+
+## Fits the right tyres for the conditions and plans speeds for the grip on the line. Called at every restart and track change.
+func apply_weather(w) -> void:
+	weather = w
+	if karts.is_empty():
+		return
+	plan_compound = w.best_compound() if w != null else 0
+	for a in karts:
+		a.weather = w
+		a.set_compound(plan_compound)
+	plan_grip = -1.0
+	_plan()
+
+
+## Builds the speed plan for the grip the field finds on the racing line. The drivers take a little off in the wet (they
+## have no data on how much grip is left) and re-plan as the track dries.
+func _plan() -> void:
+	var g := 1.0
+	var pace := 1.0
+	if weather != null:
+		var mid: float = weather.local_w(0.0, 4.0)   # the middle of the track: where the line runs
+		g = Weather.grip(plan_compound, mid)
+		pace = 1.0 - 0.03 * clampf(mid, 0.0, 1.0)
+	plan_grip = g
+	line.build_plan(karts[0].kart, pace, g)
+
+
+## Called each tick: as the track dries the AI re-plans (and swaps to slicks once it is dry enough: a pit stop is not modelled).
+func _weather_tick() -> void:
+	if weather == null or weather.mode == 0 or weather.mode == 2:
+		return
+	var swap: bool = plan_compound == 1 and weather.mode == 3 and weather.wetness < 0.22
+	var mid: float = weather.local_w(0.0, 4.0)
+	var g: float = Weather.grip(plan_compound, mid)
+	if swap:
+		plan_compound = 0
+		for a in karts:
+			a.set_compound(0)
+		_plan()
+	elif absf(g - plan_grip) > 0.03:
+		_plan()
 
 
 ## Grid slot k: two columns, staggered, 7.5 m between rows (the painted slots in main3d._build_grid).
@@ -222,6 +269,7 @@ static func _height(trk: TrackData, s: float) -> float:
 func step(dt: float) -> void:
 	if karts.is_empty():
 		return
+	_weather_tick()
 	_update_player()
 	_snapshot()
 	_update_drafts(dt)

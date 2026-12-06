@@ -338,6 +338,9 @@ func _screen_setup() -> void:
 	_selector("AI pace", ["Rookie", "Club", "Fast", "Pro"], int(cfg["level"]), "ai_level")
 	_selector("Start", ["Front", "Middle", "Back"], int(cfg["start"]), "ai_start")
 	_selector("Penalties", ["Off", "Lenient", "Club 100 strict"], game.session.penalty_mode, "penalties")
+	_selector("Weather", ["Dry", "Damp", "Wet (raining)", "Drying (starts wet)"], game.session.weather_mode, "weather")
+	_selector("Sky", ["Auto", "Sunny", "Overcast", "Rain"], game.session.sky_choice, "sky")
+	_selector("Tyres", ["Auto", "Dry (slicks)", "Wet (rain tyres)"], game.session.tyre_choice, "tyres")
 	_selector("Handling", ["Forgiving", "Balanced", "Lively"], game.session.PRESETS.find(game.kart.preset_name), "handling")
 	_selector("Kart", _kart_names(), _kart_index(), "kart")
 	_selector("Look", ["Photoreal", "Arcade"], game.style, "look")
@@ -387,6 +390,13 @@ func _apply(key: String, i: int) -> void:
 		"penalties":
 			Settings.values["penalties"] = i
 			game.menu_set_penalties(i)
+		"weather", "sky", "tyres":
+			var ws: Dictionary = {"weather": game.session.weather_mode, "sky": game.session.sky_choice, "tyres": game.session.tyre_choice}
+			ws[key] = i
+			Settings.values["weather"] = ws["weather"]
+			Settings.values["sky"] = ws["sky"]
+			Settings.values["tyres"] = ws["tyres"]
+			game.menu_set_weather(ws["weather"], ws["sky"], ws["tyres"])
 		"handling":
 			game.menu_set_preset(game.session.PRESETS[i])
 			Settings.values["preset"] = game.session.PRESETS[i]
@@ -570,6 +580,15 @@ func _update_side(key: String) -> void:
 		"ai_start":
 			side_title.text = "START: " + ["FRONT", "MIDDLE", "BACK"][int(game.session.field_cfg["start"])]
 			side_text.text = "Where you line up. The grid has two columns, staggered, like the painted slots on the main straight."
+		"weather":
+			side_title.text = "WEATHER"
+			side_text.text = "Dry: the normal track.\nDamp: a thin film of water, about a fifth less grip on slicks; the racing line dries as cars run.\nWet: raining, standing puddles off the line, slicks lose about 60% of their grip and aquaplane in puddles; wet tyres keep about 60%.\nDrying: starts wet, the rain stops and the track dries over about nine minutes, the racing line first. The AI changes tyres when it is dry enough.\n\nAll grip numbers are estimates, no kart wet-grip data is published. Changing this restarts the race."
+		"sky":
+			side_title.text = "SKY"
+			side_text.text = "Auto follows the weather: overcast (like the onboard footage) when dry, rain clouds when it is raining. Sunny and Overcast can be picked for any track condition, so a drying track can be sunny.\n\nRain on the lens shows in the driver and nose views, not the chase view."
+		"tyres":
+			side_title.text = "TYRES"
+			side_text.text = "Auto fits the tyre that suits the conditions at the start (wets from about a third wet). Dry slicks are fast and sharp on a dry track but dangerous in the wet. Wet tyres are softer and grooved: about 20% less grip than slicks on a dry track, and they overheat and wear fast there. There is no pit stop yet, so pick for the whole race.\n\nThe Club 100 wet tyre is not confirmed: this is a generic wet kart tyre."
 		"penalties":
 			side_title.text = "PENALTIES: " + ["OFF", "LENIENT", "CLUB 100 STRICT"][game.session.penalty_mode]
 			side_text.text = ["No flags and no penalties. Drive however you like.", "Warnings are generous (4 track-limit warnings, contact only counts when it runs someone off or stops them) and penalties are smaller. Good for learning.", "Based on the Club 100 rules. Track limits: 2 warnings (black and white flag), then 2 places each time. Contact: warnings, then 4 places for running someone wide or gaining a place by contact, 6 for stopping them, 10 s for a second offence. Blocking (changing direction more than once on a straight) and jump starts cost seconds. AI karts are judged the same way."][game.session.penalty_mode] + "\n\nOnly applies in races, not free practice. Changing this restarts the race."
