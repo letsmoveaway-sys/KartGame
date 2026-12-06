@@ -18,8 +18,8 @@ func _process(_d: float) -> bool:
 		node.menu.close() if node.menu.visible else null
 		node.menu_select_track(0)
 		node.menu_set_field(0, 1, 2)
-		node.cam_mode = 1
-		node.menu_set_camera(1)
+		node.cam_mode = 3
+		node.menu_set_camera(3)
 	elif step >= 1 and step <= spots.size() * 3:
 		var k := (step - 1) / 3
 		var ph := (step - 1) % 3

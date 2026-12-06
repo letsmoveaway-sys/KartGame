@@ -136,17 +136,17 @@ void fragment() {
 		if (kind < 0.5) {
 			// M1a: darker repair patches and oil stains scattered over the tarmac, as in the onboard footage
 			float pt = smoothstep(0.62, 0.74, vnoise(p * 0.35 + vec2(2.0, 8.0)) * 0.7 + vnoise(p * 1.3) * 0.3);
-			alb *= 1.0 - 0.38 * pt;
+			alb *= 1.0 - 0.46 * pt;
 		}
 		spec = 0.35;
 		if (kind < 0.5) {
 			// Rubbered-in racing line (UV2.x = line offset, UV2.y = intensity) and two tyre-mark streaks.
 			float dl = lat - UV2.x;
-			float rub = exp(-dl * dl / 0.6) * UV2.y;
+			float rub = exp(-dl * dl / 0.9) * UV2.y;
 			float streak = smoothstep(0.09, 0.03, abs(abs(dl) - 0.55));
 			float marks = streak * smoothstep(0.42, 0.62, vnoise(vec2(s * 0.18, 3.7))) * UV2.y;
-			alb *= 1.0 - 0.40 * rub;
-			alb *= 1.0 - 0.30 * marks;
+			alb *= 1.0 - 0.50 * rub;
+			alb *= 1.0 - 0.40 * marks;
 			rough -= 0.14 * rub;
 			// Worn tarmac: hairline cracks, dusty edges, loose rubber and grit off the racing line, bleached aggregate.
 			float crk_fade = clamp(1.0 - length(fwidth(p)) * 6.0, 0.0, 1.0);
