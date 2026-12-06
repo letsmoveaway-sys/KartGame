@@ -351,9 +351,9 @@ for k in range(25):
     a = 2 * math.pi * k / 24
     ring.append(T(0.405 - 0.022 * abs(math.sin(a)) ** 0.7, 0.108 * math.sin(a), 0.085 * math.cos(a) - 0.004))
 brace = [kh.tube("brace_ring", ring, 0.021, M_BRACE, C, res=10, bevel_res=2)]
-brace.append(kh.ellipsoid("brace_front", (0.052, 0.074, 0.034), T(0.375, 0, 0.098), M_BRACE_R, C, segs=20, rings=10,
+brace.append(kh.ellipsoid("brace_front", (0.040, 0.066, 0.020), T(0.380, 0, 0.090), M_BRACE, C, segs=20, rings=10,
                           rot=Euler((0, math.radians(-22), 0))))
-brace.append(kh.ellipsoid("brace_back", (0.050, 0.070, 0.030), T(0.385, 0, -0.092), M_BRACE_R, C, segs=20, rings=10,
+brace.append(kh.ellipsoid("brace_back", (0.040, 0.066, 0.022), T(0.388, 0, -0.088), M_BRACE, C, segs=20, rings=10,
                           rot=Euler((0, math.radians(-22), 0))))
 for s_ in (1, -1):
     brace.append(kh.ellipsoid("brace_side", (0.040, 0.030, 0.034), T(0.385, s_ * 0.112, 0.0), M_BRACE, C, segs=14, rings=8))
@@ -588,7 +588,7 @@ for s_ in (1, -1):
     pt, pit = surf(0.32, s_ * 0.20, 1.0, 0.0)
     parts.append(kh.rbox("top_vent", (0.060, 0.016, 0.008), pt, M_VENT, C, bevel=0.003, rot=(0, pit, 0)))
 pt, pit = surf(-1.0, 0.0, 0.30, 0.0)
-parts.append(kh.rbox("spoiler", (0.050, 0.150, 0.008), pt, M_VENT, C, bevel=0.003, rot=(0, pit, 0)))
+parts.append(kh.rbox("spoiler", (0.040, 0.085, 0.006), pt, M_VENT, C, bevel=0.003, rot=(0, pit, 0)))
 for s_ in (1, -1):
     parts.append(kh.cyl("screw", 0.008, 0.008, HC + Vector((0.025, s_ * (HR[1] * 1.06 + 0.010), 0.012)), M_VENT, C, verts=8))
     pt, pit = surf(0.55, s_ * 0.80, -0.62, 0.002)
