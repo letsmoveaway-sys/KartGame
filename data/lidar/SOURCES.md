@@ -12,4 +12,5 @@
 Survey dates for England come from the "National LIDAR Programme" tile index (data.gov.uk dataset, geojson), matched by polygon; the WCS itself does not report them. The EA composite uses the best available / most recent survey per cell, so the older flight in an overlap is probably not what is in the file (not verified).
 
 Licences: England: Environment Agency, Open Government Licence v3 ("Contains Environment Agency information (c) Environment Agency and/or database right"). Wales: Welsh Government / Natural Resources Wales LiDAR, Open Government Licence v3 ("Contains Natural Resources Wales information (c) Natural Resources Wales and Database Right. All rights reserved" / Welsh Government 2020-22 survey).
-| kart_daytona_tamworth.tif | 52.6228, -1.6405 | EA LIDAR Composite DTM 1 m via tools/fetch_lidar.py | survey year not looked up |
+| kart_daytona_tamworth.tif | 52.6228, -1.6405 | EA LIDAR Composite DTM 1 m via tools/fetch_lidar.py | NLP tile SK2000 flown 2021-02-13..2021-02-27 (only survey covering the point) |
+| kart_rissington.tif | 51.8660, -1.6842 | same | NLP tile SP2015 flown 2020-01-18..2020-01-20 (only survey covering the point) |
